@@ -20,8 +20,12 @@ def test_bundled_evidence_screen_and_handoff():
     assert set(result) == {"claim_id", "policy_id", "evidences", "issues"}
     assert result["claim_id"] == "CLM-SYN-001"
     evidence = {item["evidence_id"]: item for item in result["evidences"]}
-    assert evidence["ev-estimate"]["attributes"] == {"amount_eur": "1850", "date": "2026-11-18"}
-    assert evidence["ev-estimate"]["source_ref"] == "repair-estimate.txt"
+    estimate = evidence["ev-estimate"]
+    assert estimate["attributes"]["amount_eur"] == "1850"
+    assert estimate["attributes"]["date"] == "2026-11-18"
+    assert estimate["attributes"]["repair_parts"] == ["front_left_fender", "front_left_door"]
+    assert estimate["attributes"]["field_sources"]["repair_items"] == "repair-estimate.txt#line=4"
+    assert estimate["source_ref"] == "repair-estimate.txt#line=5"
     assert evidence["ev-form-amount"]["source_ref"] == "claim#/estimated_amount_eur"
     assert result["issues"] == []
 
@@ -44,7 +48,7 @@ def test_uploaded_estimate_is_parsed_and_bad_document_is_reported():
     assert response.status_code == 200
     estimate = next(item for item in response.json()["evidences"] if item["evidence_id"] == "ev-estimate")
     assert estimate["attributes"]["amount_eur"] == "1800"
-    assert estimate["source_ref"] == "quote.txt"
+    assert estimate["source_ref"] == "quote.txt#line=1"
 
     response = client.post(
         "/api/evidence", data=CLAIM,

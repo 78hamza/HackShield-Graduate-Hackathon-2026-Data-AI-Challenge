@@ -1,14 +1,15 @@
 import re
+import unicodedata
 from datetime import date
 from decimal import Decimal
 from io import BytesIO
 from typing import Literal
 
-from pydantic import BaseModel, Field
+from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
-from .policies import Clause, Policy, retrieve_clause
+from .policies import Clause, Policy
 
 MAX_ESTIMATE_BYTES = 5 * 1024 * 1024
 
@@ -27,15 +28,18 @@ class Claim(BaseModel):
 
 
 class Estimate(BaseModel):
-    amount_eur: Decimal
+    amount_eur: Decimal = Field(ge=0, max_digits=12, decimal_places=2)
     date: date
+    repair_items: list[str] = Field(default_factory=list)
+    repair_parts: list[str] = Field(default_factory=list)
+    field_sources: dict[str, str] = Field(default_factory=dict)
 
 
 class Evidence(BaseModel):
     evidence_id: str = Field(pattern=r"^ev-[a-z0-9-]+$")
-    source_type: Literal["form", "pdf", "image", "contract"]
-    source_ref: str
-    claim: str
+    source_type: Literal["form", "pdf", "image", "audio", "contract"]
+    source_ref: str = Field(min_length=1)
+    claim: str = Field(min_length=1)
     confidence: float = Field(ge=0, le=1)
     attributes: dict = Field(default_factory=dict)
 
@@ -62,6 +66,13 @@ class FraudRisk(BaseModel):
 class Consistency(BaseModel):
     status: Literal["consistent", "ambiguous", "inconsistent"]
     issues: list[str]
+    findings: list["ConsistencyFinding"] = Field(default_factory=list)
+
+
+class ConsistencyFinding(BaseModel):
+    code: str
+    message: str
+    evidence_ids: list[str]
 
 
 class EvidenceStore(BaseModel):
@@ -71,24 +82,62 @@ class EvidenceStore(BaseModel):
     fraud: FraudRisk
     consistency: Consistency
 
+    @model_validator(mode="after")
+    def unique_and_grounded(self) -> "EvidenceStore":
+        ids = [item.evidence_id for item in self.evidences]
+        if len(ids) != len(set(ids)):
+            raise ValueError("Evidence IDs must be unique.")
+        if any(not set(finding.evidence_ids).issubset(ids) for finding in self.consistency.findings):
+            raise ValueError("A consistency finding references missing evidence.")
+        return self
+
 
 class Decision(BaseModel):
     claim_id: str
     decision: Literal["covered", "not_covered", "undetermined"]
     route: Literal["automatic", "human_review", "fraud_review"]
-    fraud_score: float
+    fraud_score: float = Field(ge=0, le=1)
     fraud_signals: list[str]
     eligible_amount_eur: Decimal | None = None
     citations: list[str]
     policy_clauses: list[str]
-    confidence: float
+    confidence: float = Field(ge=0, le=1)
     needs_human_review: bool
-    explanation: str
+    explanation: str = Field(min_length=1)
 
 
 class Analysis(BaseModel):
     decision: Decision
     evidence_store: EvidenceStore
+
+
+def _plain(value: str) -> str:
+    return "".join(
+        char for char in unicodedata.normalize("NFKD", value.lower())
+        if not unicodedata.combining(char)
+    )
+
+
+PART_ALIASES = {
+    "front_left_fender": ("aile avant gauche", "front left fender", "left front fender"),
+    "front_right_fender": ("aile avant droite", "front right fender", "right front fender"),
+    "front_left_door": ("portiere avant gauche", "porte avant gauche", "front left door", "left front door"),
+    "front_right_door": ("portiere avant droite", "porte avant droite", "front right door", "right front door"),
+    "rear_left_door": ("portiere arriere gauche", "porte arriere gauche", "rear left door", "left rear door"),
+    "rear_right_door": ("portiere arriere droite", "porte arriere droite", "rear right door", "right rear door"),
+    "front_bumper": ("pare-chocs avant", "pare choc avant", "front bumper"),
+    "rear_bumper": ("pare-chocs arriere", "pare choc arriere", "rear bumper"),
+    "windshield": ("pare-brise", "windshield", "windscreen"),
+}
+
+
+def normalize_repair_parts(text: str) -> list[str]:
+    value = _plain(text).replace("-", " ").replace("_", " ")
+    return [
+        part for part, aliases in PART_ALIASES.items()
+        if part.replace("_", " ") in value
+        or any(_plain(alias).replace("-", " ") in value for alias in aliases)
+    ]
 
 
 def read_estimate(content: bytes, filename: str) -> Estimate:
@@ -99,28 +148,48 @@ def read_estimate(content: bytes, filename: str) -> Estimate:
             reader = PdfReader(BytesIO(content))
             if len(reader.pages) > 10:
                 raise ValueError("Estimates must have at most 10 pages.")
-            text = "\n".join(page.extract_text() for page in reader.pages)
+            pages = [page.extract_text() or "" for page in reader.pages]
         except (PyPdfError, OSError, ValueError) as error:
             raise ValueError("Could not read the PDF estimate.") from error
     elif filename.lower().endswith(".txt"):
         try:
-            text = content.decode("utf-8")
+            pages = [content.decode("utf-8")]
         except UnicodeDecodeError as error:
             raise ValueError("The text estimate must be UTF-8.") from error
     else:
         raise ValueError("Upload a text-based PDF or a UTF-8 text estimate.")
 
-    totals = re.findall(
-        r"^\s*(?:Montant total TTC|Total(?: TTC)?)\s*:\s*(\d+(?:[.,]\d{1,2})?)\s*(?:EUR|€)\s*$",
-        text, re.MULTILINE | re.IGNORECASE,
-    )
-    dates = re.findall(
-        r"^\s*(?:Date du devis|Estimate date|Date)\s*:\s*(\d{4}-\d{2}-\d{2})\s*$",
-        text, re.MULTILINE | re.IGNORECASE,
-    )
+    totals: list[tuple[str, str]] = []
+    dates: list[tuple[str, str]] = []
+    repair_items: list[str] = []
+    item_refs: list[str] = []
+    for page_number, page_text in enumerate(pages, start=1):
+        for line_number, line in enumerate(page_text.splitlines(), start=1):
+            ref = f"{filename}#page={page_number}&line={line_number}" if filename.lower().endswith(".pdf") else f"{filename}#line={line_number}"
+            total = re.fullmatch(r"\s*(?:Montant total TTC|Total(?: TTC)?)\s*:\s*(\d+(?:[.,]\d{1,2})?)\s*(?:EUR|€)\s*", line, re.IGNORECASE)
+            estimate_date = re.fullmatch(r"\s*(?:Date du devis|Estimate date|Date)\s*:\s*(\d{4}-\d{2}-\d{2})\s*", line, re.IGNORECASE)
+            area = re.fullmatch(r"\s*(?:Zone|Repair areas?|Repairs?|Items?)\s*:\s*(.+?)\s*", line, re.IGNORECASE)
+            if total:
+                totals.append((total.group(1), ref))
+            if estimate_date:
+                dates.append((estimate_date.group(1), ref))
+            if area:
+                repair_items.extend(item.strip() for item in re.split(r"\s*(?:,|;|\bet\b|\band\b)\s*", area.group(1), flags=re.IGNORECASE) if item.strip())
+                item_refs.append(ref)
     if len(totals) != 1 or len(dates) != 1:
         raise ValueError("Could not identify one estimate total in EUR and one estimate date.")
-    return Estimate(amount_eur=Decimal(totals[0].replace(",", ".")), date=date.fromisoformat(dates[0]))
+    try:
+        estimate_date = date.fromisoformat(dates[0][0])
+    except ValueError as error:
+        raise ValueError("The estimate date is invalid.") from error
+    parts = list(dict.fromkeys(part for item in repair_items for part in normalize_repair_parts(item)))
+    field_sources = {"amount_eur": totals[0][1], "date": dates[0][1]}
+    if item_refs:
+        field_sources["repair_items"] = ", ".join(item_refs)
+    return Estimate(
+        amount_eur=Decimal(totals[0][0].replace(",", ".")), date=estimate_date,
+        repair_items=repair_items, repair_parts=parts, field_sources=field_sources,
+    )
 
 
 def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> ExtractedEvidence:
@@ -158,7 +227,7 @@ def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> Extr
             ))
         else:
             evidence.append(Evidence(
-                evidence_id="ev-estimate", source_type="pdf", source_ref=name,
+                evidence_id="ev-estimate", source_type="pdf", source_ref=estimate.field_sources["amount_eur"],
                 claim=f"The repair estimate is €{estimate.amount_eur}, dated {estimate.date}.",
                 confidence=1, attributes=estimate.model_dump(mode="json"),
             ))
@@ -174,92 +243,24 @@ def build_evidence(
 
 
 def enrich_evidence(extracted: ExtractedEvidence, policy: Policy, clauses: list[Clause]) -> EvidenceStore:
-    evidence = list(extracted.evidences)
-    by_id = {item.evidence_id: item for item in evidence}
-    incident = by_id["ev-form-incident"].attributes
-    reported_amount = Decimal(by_id["ev-form-amount"].attributes["amount_eur"])
-    evidence.insert(2, Evidence(
-        evidence_id="ev-policy-terms", source_type="contract", source_ref=policy.policy_id,
-        claim=f"Coverage: {', '.join(policy.coverage)}. Deductible: €{policy.deductible_eur}.",
-        confidence=1, attributes=policy.model_dump(mode="json"),
-    ))
-    issues = [issue.message for issue in extracted.issues]
-    signals = []
-    score = 0.0
-    estimate_evidence = by_id.get("ev-estimate")
-    if estimate_evidence is not None and incident["type"] == "collision":
-        estimate = Estimate.model_validate(estimate_evidence.attributes)
-        incident_date = date.fromisoformat(incident["date"])
-        if reported_amount != estimate.amount_eur:
-            signals.append(f"Reported amount (€{reported_amount}) differs from estimate (€{estimate.amount_eur}).")
-            score += 0.45
-        if estimate.date < incident_date:
-            signals.append(f"Estimate date ({estimate.date}) predates the incident ({incident_date}).")
-            score += 0.45
+    from .audit import assess
+    from .policy_agent import assemble_evidence
 
-    queries = (
-        ["mechanical failure"] if incident["type"] == "mechanical_failure"
-        else ["collision damage", "deductible"]
-    )
-    if issues:
-        queries.append("evidence requirement")
-    if signals:
-        queries.append("fraud review")
-    for query in queries:
-        clause = retrieve_clause(clauses, query)
-        evidence.append(Evidence(
-            evidence_id=f"ev-policy-{clause.clause_id.lower()}", source_type="contract",
-            source_ref=f"auto-policy-synthetic.md#{clause.clause_id}", claim=clause.text,
-            confidence=1, attributes={"clause_id": clause.clause_id},
-        ))
-    return EvidenceStore(
-        claim_id=extracted.claim_id, evidences=evidence,
-        fraud=FraudRisk(score=score, signals=signals, assessment="not_assessed" if issues else "assessed"),
-        consistency=Consistency(
-            status="inconsistent" if signals else "ambiguous" if issues else "consistent",
-            issues=issues + signals,
-        ),
-    )
+    fraud, consistency = assess(extracted)
+    return assemble_evidence(extracted, policy, clauses, fraud, consistency)
+
+
+def assemble_evidence(
+    extracted: ExtractedEvidence, policy: Policy, clauses: list[Clause],
+    fraud: FraudRisk, consistency: Consistency,
+) -> EvidenceStore:
+    from .policy_agent import assemble_evidence as assemble
+
+    return assemble(extracted, policy, clauses, fraud, consistency)
 
 
 def decide(store: EvidenceStore) -> Decision:
-    """The decision stage has no access to files or the original request."""
-    evidence = {item.evidence_id: item for item in store.evidences}
-    incident = evidence["ev-form-incident"].attributes
-    policy = Policy.model_validate(evidence["ev-policy-terms"].attributes)
-    incident_date = date.fromisoformat(incident["date"])
-    route = "automatic"
-    verdict = "not_covered"
-    eligible = None
-    citations = ["ev-form-incident", "ev-policy-terms"]
+    """Compatibility import for code that still uses claims.decide."""
+    from .adjudication import decide as adjudicate
 
-    if incident["type"] == "mechanical_failure":
-        explanation = "Mechanical failure without an insured collision is excluded."
-        citations.append("ev-policy-c-02")
-    elif store.fraud.signals:
-        verdict, route = "undetermined", "fraud_review"
-        explanation = "The claim and estimate conflict. A reviewer should investigate; this does not establish fraud."
-        citations.extend(["ev-form-amount", "ev-estimate", "ev-policy-c-01", "ev-policy-c-04"])
-    elif store.consistency.issues:
-        verdict, route = "undetermined", "human_review"
-        explanation = f"{store.consistency.issues[0]} A reviewer needs to check the claim."
-        citations.extend(["ev-estimate-status", "ev-policy-c-03"])
-    elif "collision_damage" not in policy.coverage or not policy.effective_from <= incident_date <= policy.effective_to:
-        explanation = "The policy does not provide active collision coverage for this incident."
-        citations.append("ev-policy-c-01")
-    else:
-        verdict = "covered"
-        estimate = Estimate.model_validate(evidence["ev-estimate"].attributes)
-        eligible = max(Decimal(0), estimate.amount_eur - policy.deductible_eur)
-        explanation = f"Collision covered. The €{estimate.amount_eur} estimate less the €{policy.deductible_eur} deductible leaves €{eligible} eligible."
-        citations.extend(["ev-estimate", "ev-policy-c-01", "ev-policy-c-05"])
-
-    if len(evidence) != len(store.evidences) or not set(citations).issubset(evidence):
-        raise ValueError("The decision contains an invalid evidence reference.")
-    clauses = [evidence[key].attributes["clause_id"] for key in citations if "clause_id" in evidence[key].attributes]
-    return Decision(
-        claim_id=store.claim_id, decision=verdict, route=route, fraud_score=store.fraud.score,
-        fraud_signals=store.fraud.signals, eligible_amount_eur=eligible, citations=citations,
-        policy_clauses=clauses, confidence=0.5 if route != "automatic" else 0.9,
-        needs_human_review=route != "automatic", explanation=explanation,
-    )
+    return adjudicate(store)

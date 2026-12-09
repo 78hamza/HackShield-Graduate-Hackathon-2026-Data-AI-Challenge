@@ -54,6 +54,14 @@ verifiees. Les regles de decision et le calcul de la franchise restent en code.
 
 Pour verifier le parcours : `uv run python -m pytest -q`.
 
+Le backend expose aussi des runs sauvegardes (`GET /api/claims/{claim_id}`),
+les taches de revue (`GET /api/reviews`, `POST /api/reviews/{claim_id}/resolve`)
+et les metriques locales (`GET /api/metrics`). La base SQLite est configuree
+avec `VERICLAIM_DB_PATH` et contient les resultats structures, pas les fichiers
+bruts. Voir [understanding/backend-agents.md](understanding/backend-agents.md)
+pour le flux des agents. Executer `uv run python -m scripts.evaluate_backend`
+pour les quatre cas synthetiques et un devis illisible, sans modele de vision.
+
 ### Detection photo avec YOLO (optionnelle)
 
 Installer les dependances et fournir un fichier `.pt` de confiance, issu d'un

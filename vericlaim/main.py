@@ -1,16 +1,18 @@
 import json
 from pathlib import Path
-from typing import Annotated
+from typing import Annotated, Literal
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
-from pydantic import ValidationError
+from pydantic import BaseModel, Field, ValidationError
 
-from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, decide, enrich_evidence, extract_evidence
+from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, extract_evidence
 from .policies import DATA, SYNTHETIC, load_clauses, load_policies
-from .rag import PolicySupport, generate_policy_support
-from .vision import MAX_PHOTO_BYTES, PhotoAnalysis, analyze_photo
+from .rag import PolicySupport
+from .storage import get_run, list_reviews, resolve_review, run_metrics, save_run
+from .vision import MAX_PHOTO_BYTES, PhotoAnalysis
+from .workflow import WorkflowError, WorkflowTrace, run_claim
 
 app = FastAPI(title="VeriClaim")
 policies = load_policies()
@@ -24,6 +26,7 @@ class ClaimResult(Analysis):
     policy_id: str
     policy_support: PolicySupport
     photo_analysis: PhotoAnalysis
+    workflow: WorkflowTrace
 
 
 ClaimInput = tuple[Claim, tuple[str, bytes] | None]
@@ -31,19 +34,22 @@ ClaimInput = tuple[Claim, tuple[str, bytes] | None]
 
 def analyze(
     claim: Claim, attachment: tuple[str, bytes] | None, photo: tuple[str, bytes] | None = None,
+    *, persist: bool = False,
 ) -> ClaimResult:
     if claim.policy_id not in policies:
         raise HTTPException(422, "Unknown synthetic policy.")
-    extracted = extract_evidence(claim, attachment)
-    photo_analysis = analyze_photo(photo)
-    if photo_analysis.evidence is not None:
-        extracted.evidences.append(photo_analysis.evidence)
-    store = enrich_evidence(extracted, policies[claim.policy_id], clauses)
-    policy_support = generate_policy_support(store)
-    return ClaimResult(
-        decision=decide(store), evidence_store=store, policy_id=claim.policy_id,
-        policy_support=policy_support, photo_analysis=photo_analysis,
-    )
+    try:
+        output = run_claim(claim, attachment, photo, policies[claim.policy_id], clauses)
+    except WorkflowError as error:
+        if persist:
+            save_run(claim.claim_id, error.trace)
+        raise HTTPException(500, {
+            "code": error.trace.error, "claim_id": claim.claim_id, "run_id": error.trace.run_id,
+        }) from error
+    result = ClaimResult(policy_id=claim.policy_id, **output.model_dump())
+    if persist:
+        save_run(claim.claim_id, result.workflow, result.model_dump(mode="json"))
+    return result
 
 
 @app.get("/", include_in_schema=False)
@@ -114,7 +120,39 @@ def submit(inputs: Annotated[ClaimInput, Depends(upload_input)], photo: UploadFi
     if photo is not None:
         with photo.file as file:
             attachment = (photo.filename or "claim-photo", file.read(MAX_PHOTO_BYTES + 1))
-    return analyze(*inputs, photo=attachment)
+    return analyze(*inputs, photo=attachment, persist=True)
+
+
+@app.get("/api/claims/{claim_id}")
+def saved_claim(claim_id: str) -> dict:
+    record = get_run(claim_id)
+    if record is None:
+        raise HTTPException(404, "Unknown claim.")
+    return record
+
+
+@app.get("/api/reviews")
+def reviews() -> list[dict]:
+    return list_reviews()
+
+
+class ReviewResolution(BaseModel):
+    reviewer: str = Field(min_length=1, max_length=100)
+    outcome: Literal["covered", "not_covered", "request_more_evidence"]
+    note: str = Field(min_length=1, max_length=2000)
+
+
+@app.post("/api/reviews/{claim_id}/resolve")
+def resolve(claim_id: str, resolution: ReviewResolution) -> dict:
+    record = resolve_review(claim_id, resolution.reviewer, resolution.outcome, resolution.note)
+    if record is None:
+        raise HTTPException(404, "No pending review for this claim.")
+    return record
+
+
+@app.get("/api/metrics")
+def metrics() -> dict:
+    return run_metrics()
 
 
 @app.post("/api/evidence", response_model=ExtractedEvidence)
