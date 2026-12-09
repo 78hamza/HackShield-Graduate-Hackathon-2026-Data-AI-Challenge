@@ -15,6 +15,30 @@ Ouvrir http://127.0.0.1:8000 et choisir **Analyze demo claim**. Les liens de
 citation pointent vers les preuves et clauses affichees sous le resultat.
 L'interface accepte aussi un devis texte ou un PDF avec du texte selectionnable.
 
+### Frontend Next.js integre
+
+Le frontend dans `web/` utilise les endpoints FastAPI via un proxy `/api`.
+Lancer le backend et le frontend dans deux terminaux depuis la racine du depot :
+
+```bash
+uv sync
+uv run uvicorn vericlaim.main:app --reload --port 8000
+```
+
+```bash
+cd web
+npm ci
+npm run dev
+```
+
+Ouvrir http://127.0.0.1:3000. Le frontend permet de soumettre un formulaire,
+un devis et une photo JPEG/PNG. Il affiche les preuves, les boites de detection
+et le resultat du backend. Le backend reste la source unique des decisions.
+Pour utiliser une autre adresse backend, definir `API_BASE_URL` avant de lancer
+Next.js, par exemple `API_BASE_URL=http://127.0.0.1:8001 npm run dev`.
+Pour un build de production, definir cette variable pendant `npm run build` :
+les rewrites sont integrees au build.
+
 | Cas | Resultat a montrer |
 | --- | --- |
 | `CLM-SYN-001` | Couvert, routage automatique, 1 550 EUR eligibles, clauses `C-01` et `C-05`. |
@@ -37,7 +61,7 @@ modele YOLO de detection entraine sur les dommages automobiles :
 
 ```bash
 uv sync --extra vision
-YOLO_WEIGHTS=data/raw/vehicle-damage.pt uv run --extra vision uvicorn vericlaim.main:app --reload
+YOLO_WEIGHTS=models/damage_best.pt uv run --extra vision uvicorn vericlaim.main:app --reload
 ```
 
 Dans **Submit a claim**, joindre une photo JPEG ou PNG et, si disponible, un

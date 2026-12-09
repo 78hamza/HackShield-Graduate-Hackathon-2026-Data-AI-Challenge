@@ -5,36 +5,8 @@ import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
-
-export type ClaimResultData = {
-  policy_id: string;
-  decision: {
-    decision: "covered" | "not_covered" | "undetermined";
-    route: "automatic" | "human_review" | "fraud_review";
-    eligible_amount_eur: number | string | null;
-    explanation: string;
-    fraud_score: number;
-    fraud_signals: string[];
-    citations: string[];
-  };
-  evidence_store: {
-    claim_id: string;
-    evidences: {
-      evidence_id: string;
-      source_type: "form" | "pdf" | "contract";
-      claim: string;
-      source_ref: string;
-      attributes: Record<string, string>;
-    }[];
-    fraud: { assessment: string };
-    consistency: { issues: string[] };
-  };
-  policy_support: {
-    status: string;
-    interpretation: string | null;
-    quotes: { quote: string; evidence_id: string }[];
-  };
-};
+import type { ClaimResultData, Evidence } from "@/lib/claim-api";
+import { PhotoEvidence } from "./photo-evidence";
 
 const verdictLabels = {
   covered: "Approved",
@@ -46,12 +18,13 @@ function firstSentence(text: string) {
   return text.match(/^.*?[.!?](?=\s|$)/)?.[0] ?? text;
 }
 
-function evidenceLabel(item: ClaimResultData["evidence_store"]["evidences"][number]) {
-  if (item.attributes.clause_id) return `Rule ${item.attributes.clause_id}`;
+function evidenceLabel(item: Evidence) {
+  if (typeof item.attributes.clause_id === "string") return `Rule ${item.attributes.clause_id}`;
   if (item.evidence_id === "ev-form-incident") return "Incident";
   if (item.evidence_id === "ev-form-amount") return "Claim amount";
   if (item.evidence_id === "ev-estimate" || item.evidence_id === "ev-estimate-status") return "Repair estimate";
   if (item.evidence_id === "ev-policy-terms") return "Coverage";
+  if (item.evidence_id === "ev-photo-observation") return "Damage photo";
   return item.source_type === "contract" ? "Policy" : "Claim details";
 }
 
@@ -63,7 +36,7 @@ function formatEvidenceDates(text: string) {
   });
 }
 
-export function ClaimResult({ result, onNewReview }: { result: ClaimResultData; onNewReview: () => void }) {
+export function ClaimResult({ result, photoFile, onNewReview }: { result: ClaimResultData; photoFile: File | null; onNewReview: () => void }) {
   const [showOtherEvidence, setShowOtherEvidence] = useState(false);
   const { decision, evidence_store: store, policy_support: support } = result;
   const reason = firstSentence(decision.explanation);
@@ -77,7 +50,7 @@ export function ClaimResult({ result, onNewReview }: { result: ClaimResultData; 
     document.getElementById("used-evidence")?.scrollIntoView({ behavior: "smooth", block: "start" });
   }
 
-  function renderEvidence(item: ClaimResultData["evidence_store"]["evidences"][number]) {
+  function renderEvidence(item: Evidence) {
     const reference = `${item.evidence_id} · ${item.source_ref}`;
     const evidenceValue = item.evidence_id === "ev-estimate-status" && item.claim === reason
       ? "Missing"
@@ -91,9 +64,11 @@ export function ClaimResult({ result, onNewReview }: { result: ClaimResultData; 
     );
   }
 
-  const fraudRisk = decision.fraud_score === 0
-    ? "No fraud signals"
-    : `Fraud risk ${decision.fraud_score.toFixed(2)} / 1${decision.fraud_signals.length ? ` · ${decision.fraud_signals.join(" · ")}` : ""} · Rules-based, not proof of fraud.`;
+  const fraudRisk = store.fraud.assessment === "not_assessed"
+    ? "Fraud risk was not assessed because repair evidence is missing or unreadable."
+    : decision.fraud_score === 0
+      ? "No fraud signals"
+      : `Fraud risk ${decision.fraud_score.toFixed(2)} / 1${decision.fraud_signals.length ? ` · ${decision.fraud_signals.join(" · ")}` : ""} · Rules-based, not proof of fraud.`;
 
   return (
     <div className="result-page" id="result">
@@ -140,6 +115,8 @@ export function ClaimResult({ result, onNewReview }: { result: ClaimResultData; 
           )}
         </ul>
       </section>
+
+      <PhotoEvidence analysis={result.photo_analysis} file={photoFile} />
 
       <details className="technical-details">
         <summary><ChevronRight aria-hidden="true" /><span>Technical details</span></summary>

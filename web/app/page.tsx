@@ -18,12 +18,11 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { ClaimResult, ResultSkeleton, type ClaimResultData } from "./claim-result";
-
-type Options = { policy_ids: string[]; demo_ids: string[] };
+import { claimApi, type ClaimOptions, type ClaimResultData } from "@/lib/claim-api";
+import { ClaimResult, ResultSkeleton } from "./claim-result";
 
 export default function Home() {
-  const [options, setOptions] = useState<Options>({ policy_ids: [], demo_ids: [] });
+  const [options, setOptions] = useState<ClaimOptions>({ policy_ids: [], demo_ids: [] });
   const [policyId, setPolicyId] = useState("");
   const [demoId, setDemoId] = useState("");
   const [sidebarOpen, setSidebarOpen] = useState(true);
@@ -32,37 +31,29 @@ export default function Home() {
   const [error, setError] = useState("");
   const [result, setResult] = useState<ClaimResultData | null>(null);
   const [fileName, setFileName] = useState("");
+  const [photoName, setPhotoName] = useState("");
+  const [submittedPhoto, setSubmittedPhoto] = useState<File | null>(null);
   const [dragging, setDragging] = useState(false);
 
   useEffect(() => {
-    fetch("/api/options")
-      .then(async (response) => {
-        if (!response.ok) throw new Error("Could not load sample claims.");
-        return response.json() as Promise<Options>;
-      })
+    claimApi.options()
       .then((data) => {
         setOptions(data);
         setPolicyId(data.policy_ids[0] ?? "");
         setDemoId(data.demo_ids[0] ?? "");
       })
-      .catch((cause: Error) => setError(`${cause.message} Make sure the API is running on port 8000.`));
+      .catch(() => setError("Could not load sample claims. The claim service is unavailable."));
   }, []);
 
-  async function review(url: string, body?: FormData) {
+  async function review(load: () => Promise<ClaimResultData>, photo: File | null = null) {
     setBusy(true);
     setError("");
     setStatus("Reviewing your claim…");
     setResult(null);
     try {
-      const response = await fetch(url, body ? { method: "POST", body } : undefined);
-      const data = await response.json();
-      if (!response.ok) {
-        const detail = Array.isArray(data.detail)
-          ? data.detail.map((issue: { loc: string[]; msg: string }) => `${issue.loc.at(-1)}: ${issue.msg}`).join("\n")
-          : data.detail;
-        throw new Error(detail || `Request failed (${response.status}).`);
-      }
-      setResult(data as ClaimResultData);
+      const data = await load();
+      setSubmittedPhoto(photo);
+      setResult(data);
       setStatus("Your claim review is ready.");
       window.setTimeout(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
     } catch (cause) {
@@ -77,12 +68,14 @@ export default function Home() {
     event.preventDefault();
     const body = new FormData(event.currentTarget);
     if (!body.get("estimate") || (body.get("estimate") as File).size === 0) body.delete("estimate");
-    void review("/api/claims", body);
+    const photo = body.get("photo");
+    if (!(photo instanceof File) || photo.size === 0) body.delete("photo");
+    void review(() => claimApi.submit(body), photo instanceof File && photo.size > 0 ? photo : null);
   }
 
   function submitDemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void review(`/api/demo/${encodeURIComponent(demoId)}`);
+    void review(() => claimApi.demo(demoId));
   }
 
   function handleEstimateDrop(event: DragEvent<HTMLLabelElement>) {
@@ -103,6 +96,8 @@ export default function Home() {
     setError("");
     setStatus("");
     setFileName("");
+    setPhotoName("");
+    setSubmittedPhoto(null);
     window.scrollTo({ top: 0, behavior: "smooth" });
   }
 
@@ -151,7 +146,7 @@ export default function Home() {
           <p className="sr-only" role="status">{status}</p>
           {error && <p className="error" role="alert">{error}</p>}
           {result ? (
-            <ClaimResult result={result} onNewReview={startNewReview} />
+            <ClaimResult result={result} photoFile={submittedPhoto} onNewReview={startNewReview} />
           ) : (
             <>
               <div className="eyebrow">Claim review</div>
@@ -231,6 +226,11 @@ export default function Home() {
                             <Input id="estimate" name="estimate" type="file" accept=".txt,.pdf" className="file-input" onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")} />
                           </label>
                           <small className="field-hint">Text or searchable PDF with one total in EUR and one date (YYYY-MM-DD).</small>
+                        </div>
+                        <div className="field wide">
+                          <Label htmlFor="photo">Damage photo <span className="muted">(optional)</span></Label>
+                          <Input id="photo" name="photo" type="file" accept="image/jpeg,image/png" className="form-input" onChange={(event) => setPhotoName(event.target.files?.[0]?.name ?? "")} />
+                          <small className="field-hint">{photoName || "JPEG or PNG, up to 5 MB. Detections appear with the evidence."}</small>
                         </div>
                       </div>
                       <div className="form-footer">

@@ -222,6 +222,15 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
 .technical-content a { color: var(--text-muted); }
 .technical-content pre { max-width: 100%; max-height: 300px; overflow: auto; margin: 8px 0 0; padding: 12px; border: 0; background: #fafafa; color: var(--text-muted); font: 12px/16px var(--font-mono); white-space: pre-wrap; overflow-wrap: anywhere; }
 .fraud-risk-note { margin: 32px 0 0; color: var(--text-muted); font-size: 12px; line-height: 16px; }
+.photo-evidence { margin-top: 36px; }
+.photo-evidence h2 { margin: 0 0 8px; font-size: 14px; font-weight: 600; }
+.photo-evidence p { margin: 8px 0; color: var(--text-muted); font-size: 14px; }
+.photo-evidence a { font-size: 14px; }
+.photo-preview { position: relative; width: fit-content; max-width: 100%; margin: 16px 0; }
+.photo-preview img { display: block; max-width: 100%; height: auto; border-radius: 6px; }
+.photo-boxes { position: absolute; inset: 0; pointer-events: none; }
+.photo-boxes span { position: absolute; display: flex; align-items: flex-start; justify-content: flex-start; border: 2px solid #f59e0b; color: #fff; font-size: 12px; font-weight: 700; line-height: 18px; text-shadow: 0 1px 2px #000; }
+.photo-detection-list { margin: 8px 0 12px; padding-left: 22px; font-size: 14px; }
 .result-skeleton { gap: 0; margin-top: 18px; padding: 22px 24px; }
 .skeleton-heading { display: flex; align-items: center; justify-content: space-between; padding-bottom: 17px; border-bottom: 1px solid var(--line); }
 .skeleton-kicker { width: 115px; height: 12px; }
