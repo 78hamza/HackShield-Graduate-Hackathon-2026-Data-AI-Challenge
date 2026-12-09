@@ -33,7 +33,7 @@ class Estimate(BaseModel):
 
 class Evidence(BaseModel):
     evidence_id: str = Field(pattern=r"^ev-[a-z0-9-]+$")
-    source_type: Literal["form", "pdf", "contract"]
+    source_type: Literal["form", "pdf", "image", "contract"]
     source_ref: str
     claim: str
     confidence: float = Field(ge=0, le=1)

@@ -7,10 +7,8 @@ Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre re
 ## Demo locale : du dossier a la decision
 
 ```bash
-python -m venv .venv
-source .venv/bin/activate
-python -m pip install -r requirements.txt
-python -m uvicorn vericlaim.main:app --reload
+uv sync
+uv run uvicorn vericlaim.main:app --reload
 ```
 
 Ouvrir http://127.0.0.1:8000 et choisir **Analyze demo claim**. Les liens de
@@ -30,8 +28,30 @@ a une API compatible OpenAI (par defaut `http://127.0.0.1:11434/v1`) et
 `LLM_API_KEY` est facultatif. L'interpretation s'affiche avec des citations
 verifiees. Les regles de decision et le calcul de la franchise restent en code.
 
-Pour verifier le parcours : `python -m pip install -r requirements-dev.txt`,
-puis `python -m pytest -q`.
+Pour verifier le parcours : `uv run python -m pytest -q`.
+
+### Detection photo avec YOLO (optionnelle)
+
+Installer les dependances et fournir un fichier `.pt` de confiance, issu d'un
+modele YOLO de detection entraine sur les dommages automobiles :
+
+```bash
+uv sync --extra vision
+YOLO_WEIGHTS=data/raw/vehicle-damage.pt uv run --extra vision uvicorn vericlaim.main:app --reload
+```
+
+Dans **Submit a claim**, joindre une photo JPEG ou PNG et, si disponible, un
+devis. L'interface dessine les boites de detection sur la photo. Le resultat
+`ev-photo-observation` conserve les classes, scores et coordonnees normalisees
+`[gauche, haut, droite, bas]`, avec le nom du fichier source. Une absence de
+detection ne prouve pas l'absence de dommage. Les detections ne changent pas
+encore la decision ou le routage.
+
+Les poids YOLO generiques (COCO) detectent des objets tels que `car`, pas les
+bosses ou rayures. Pour evaluer la detection de dommages, utiliser des poids
+entraines sur les classes du projet et des photos annotees separees, par exemple
+avec [VehiDE](data/vehide/README.md). Les cas integres utilisent des SVG et
+continuent a fonctionner sans modele.
 
 ## Demarrage rapide
 

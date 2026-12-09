@@ -7,9 +7,10 @@ from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import ValidationError
 
-from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, build_evidence, decide, extract_evidence
+from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, decide, enrich_evidence, extract_evidence
 from .policies import DATA, SYNTHETIC, load_clauses, load_policies
 from .rag import PolicySupport, generate_policy_support
+from .vision import MAX_PHOTO_BYTES, PhotoAnalysis, analyze_photo
 
 app = FastAPI(title="VeriClaim")
 policies = load_policies()
@@ -22,18 +23,26 @@ demo_claims = {
 class ClaimResult(Analysis):
     policy_id: str
     policy_support: PolicySupport
+    photo_analysis: PhotoAnalysis
 
 
 ClaimInput = tuple[Claim, tuple[str, bytes] | None]
 
 
-def analyze(claim: Claim, attachment: tuple[str, bytes] | None) -> ClaimResult:
+def analyze(
+    claim: Claim, attachment: tuple[str, bytes] | None, photo: tuple[str, bytes] | None = None,
+) -> ClaimResult:
     if claim.policy_id not in policies:
         raise HTTPException(422, "Unknown synthetic policy.")
-    store = build_evidence(claim, policies[claim.policy_id], clauses, attachment)
+    extracted = extract_evidence(claim, attachment)
+    photo_analysis = analyze_photo(photo)
+    if photo_analysis.evidence is not None:
+        extracted.evidences.append(photo_analysis.evidence)
+    store = enrich_evidence(extracted, policies[claim.policy_id], clauses)
     policy_support = generate_policy_support(store)
     return ClaimResult(
-        decision=decide(store), evidence_store=store, policy_id=claim.policy_id, policy_support=policy_support,
+        decision=decide(store), evidence_store=store, policy_id=claim.policy_id,
+        policy_support=policy_support, photo_analysis=photo_analysis,
     )
 
 
@@ -100,8 +109,12 @@ def upload_input(
 
 
 @app.post("/api/claims", response_model=ClaimResult)
-def submit(inputs: Annotated[ClaimInput, Depends(upload_input)]) -> ClaimResult:
-    return analyze(*inputs)
+def submit(inputs: Annotated[ClaimInput, Depends(upload_input)], photo: UploadFile | None = None) -> ClaimResult:
+    attachment = None
+    if photo is not None:
+        with photo.file as file:
+            attachment = (photo.filename or "claim-photo", file.read(MAX_PHOTO_BYTES + 1))
+    return analyze(*inputs, photo=attachment)
 
 
 @app.post("/api/evidence", response_model=ExtractedEvidence)

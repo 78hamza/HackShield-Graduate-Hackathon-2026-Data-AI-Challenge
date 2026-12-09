@@ -25,6 +25,13 @@
     #findings li { border-top: 1px solid #d8e1eb; padding: .75rem 0; overflow-wrap: anywhere; }
     #findings li:target, #findings li:focus { background: #edf4ff; outline: 2px solid #12458b; }
     .source, small { color: #405770; }
+    #photo-preview { position: relative; max-width: 40rem; }
+    #photo-preview img { display: block; width: 100%; height: auto; }
+    #photo-boxes { position: absolute; inset: 0; pointer-events: none; }
+    #photo-boxes span {
+      position: absolute; border: 2px solid #00eeff; color: white;
+      text-shadow: 0 1px 3px #000; font-size: .85rem; font-weight: 700;
+    }
     #error, #issues { color: #8b281d; }
     #error { white-space: pre-line; }
     pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f6fa; padding: .75rem; }
@@ -61,6 +68,9 @@
         <label for="estimate">Repair estimate (optional)</label>
         <input id="estimate" name="estimate" type="file" accept=".txt,.pdf" aria-describedby="estimate-help">
         <small id="estimate-help">Text or searchable PDF, up to 5 MB. Include one total in EUR and one ISO date (YYYY-MM-DD).</small>
+        <label for="photo">Damage photo (optional)</label>
+        <input id="photo" name="photo" type="file" accept="image/jpeg,image/png" aria-describedby="photo-help">
+        <small id="photo-help">JPEG or PNG, up to 5 MB. YOLO detections are shown as evidence for review.</small>
         <br>
         <button disabled>Analyze uploaded claim</button>
       </form>
@@ -85,6 +95,12 @@
         <p id="interpretation"></p>
         <ul id="quotes"></ul>
       </details>
+      <p id="photo-status" hidden></p>
+      <div id="photo-preview" hidden>
+        <img id="photo-image" alt="Uploaded claim photo">
+        <div id="photo-boxes" aria-hidden="true"></div>
+      </div>
+      <ol id="photo-detections" hidden></ol>
       <h3>All evidence</h3>
       <ul id="findings"></ul>
       <details>
@@ -122,7 +138,40 @@
       return link;
     }
 
-    function showResult(data) {
+    function showPhotoDetections(analysis, file) {
+      const preview = element("photo-preview");
+      const image = element("photo-image");
+      const boxes = element("photo-boxes");
+      const list = element("photo-detections");
+      preview.hidden = true;
+      list.hidden = true;
+      boxes.replaceChildren();
+      list.replaceChildren();
+      if (!analysis.evidence || !file) return;
+
+      const detections = analysis.evidence.attributes.detections;
+      const url = URL.createObjectURL(file);
+      image.onload = () => {
+        URL.revokeObjectURL(url);
+        preview.hidden = false;
+      };
+      image.onerror = () => URL.revokeObjectURL(url);
+      image.src = url;
+      for (const [index, detection] of detections.entries()) {
+        const [left, top, right, bottom] = detection.box_xyxy;
+        const box = document.createElement("span");
+        box.style.left = `${left * 100}%`;
+        box.style.top = `${top * 100}%`;
+        box.style.width = `${(right - left) * 100}%`;
+        box.style.height = `${(bottom - top) * 100}%`;
+        box.textContent = String(index + 1);
+        boxes.append(box);
+        list.append(listItem(`${detection.label} · ${Math.round(detection.confidence * 100)}% model confidence`));
+      }
+      list.hidden = detections.length === 0;
+    }
+
+    function showResult(data, photoFile) {
       const { decision, evidence_store: store, policy_support: support } = data;
       const verdicts = { covered: "Covered", not_covered: "Not covered", undetermined: "Needs review" };
       const routes = { automatic: "Automatic", human_review: "Human review", fraud_review: "Fraud review" };
@@ -164,6 +213,21 @@
         return item;
       }));
 
+      const photo = data.photo_analysis;
+      const photoMessages = {
+        disabled: "Photo received, but no YOLO weights are configured.",
+        invalid_image: "Photo could not be read. Use a JPEG or PNG up to 5 MB and 20 megapixels.",
+        unavailable: "YOLO is unavailable. Check the model installation and weights.",
+        rejected: "YOLO did not return valid detections.",
+        analyzed: "YOLO photo evidence added: ",
+      };
+      element("photo-status").hidden = photo.status === "not_provided";
+      element("photo-status").textContent = photoMessages[photo.status] || "";
+      if (photo.evidence) {
+        element("photo-status").append(evidenceLink(photo.evidence.evidence_id, photo.evidence.evidence_id));
+      }
+      showPhotoDetections(photo, photoFile);
+
       element("findings").replaceChildren(...store.evidences.map((evidence) => {
         const item = document.createElement("li");
         item.id = evidence.evidence_id;
@@ -182,13 +246,13 @@
       element("result").hidden = false;
     }
 
-    async function analyze(url, options) {
+    async function analyze(url, options, photoFile) {
       buttons.forEach((button) => { button.disabled = true; });
       element("result").hidden = true;
       element("error").textContent = "";
       element("status").textContent = "Analyzing claim…";
       try {
-        showResult(await request(url, options));
+        showResult(await request(url, options), photoFile);
         element("status").textContent = "Claim analysis complete.";
       } catch (error) {
         element("status").textContent = "";
@@ -206,7 +270,8 @@
       event.preventDefault();
       const body = new FormData(event.currentTarget);
       if (!element("estimate").files.length) body.delete("estimate");
-      analyze("/api/claims", { method: "POST", body });
+      if (!element("photo").files.length) body.delete("photo");
+      analyze("/api/claims", { method: "POST", body }, element("photo").files[0]);
     });
 
     request("/api/options").then((options) => {

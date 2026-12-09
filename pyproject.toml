@@ -1,0 +1,38 @@
+[project]
+name = "vericlaim"
+version = "0.1.0"
+description = "Synthetic car insurance claim review prototype"
+requires-python = ">=3.11"
+dependencies = [
+    "fastapi>=0.115,<1",
+    "pillow>=12,<13",
+    "pypdf>=6,<8",
+    "python-multipart>=0.0.20,<1",
+    "uvicorn>=0.32,<1",
+]
+
+[project.optional-dependencies]
+vision = [
+    "torch>=2.6,<3",
+    "torchvision<1",
+    "ultralytics>=8.3,<9",
+]
+
+[dependency-groups]
+dev = [
+    "httpx>=0.28,<1",
+    "jsonschema>=4,<5",
+    "pytest>=8,<10",
+]
+
+[tool.uv]
+package = false
+
+[tool.uv.sources]
+torch = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+torchvision = [{ index = "pytorch-cpu", marker = "sys_platform == 'linux' or sys_platform == 'win32'" }]
+
+[[tool.uv.index]]
+name = "pytorch-cpu"
+url = "https://download.pytorch.org/whl/cpu"
+explicit = true
