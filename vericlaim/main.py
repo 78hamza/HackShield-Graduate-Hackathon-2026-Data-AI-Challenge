@@ -3,10 +3,11 @@ from pathlib import Path
 from typing import Annotated
 from uuid import uuid4
 
-from fastapi import FastAPI, Form, HTTPException, UploadFile
+from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
+from pydantic import ValidationError
 
-from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, build_evidence, decide
+from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, build_evidence, decide, extract_evidence
 from .policies import DATA, SYNTHETIC, load_clauses, load_policies
 from .rag import PolicySupport, generate_policy_support
 
@@ -19,15 +20,21 @@ demo_claims = {
 
 
 class ClaimResult(Analysis):
+    policy_id: str
     policy_support: PolicySupport
+
+
+ClaimInput = tuple[Claim, tuple[str, bytes] | None]
 
 
 def analyze(claim: Claim, attachment: tuple[str, bytes] | None) -> ClaimResult:
     if claim.policy_id not in policies:
         raise HTTPException(422, "Unknown synthetic policy.")
     store = build_evidence(claim, policies[claim.policy_id], clauses, attachment)
-    analysis = Analysis(decision=decide(store), evidence_store=store)
-    return ClaimResult(**analysis.model_dump(), policy_support=generate_policy_support(analysis))
+    policy_support = generate_policy_support(store)
+    return ClaimResult(
+        decision=decide(store), evidence_store=store, policy_id=claim.policy_id, policy_support=policy_support,
+    )
 
 
 @app.get("/", include_in_schema=False)
@@ -40,8 +47,7 @@ def options() -> dict[str, list[str]]:
     return {"policy_ids": list(policies), "demo_ids": list(demo_claims)}
 
 
-@app.get("/api/demo/{claim_id}", response_model=ClaimResult)
-def demo(claim_id: str) -> ClaimResult:
+def demo_input(claim_id: str) -> ClaimInput:
     row = demo_claims.get(claim_id)
     if row is None:
         raise HTTPException(404, "Unknown demo claim.")
@@ -52,24 +58,31 @@ def demo(claim_id: str) -> ClaimResult:
         if path.is_relative_to(DATA) and path.suffix in {".txt", ".pdf"} and path.is_file():
             attachment = (path.name, path.read_bytes())
             break
-    return analyze(Claim.model_validate(row), attachment)
+    return Claim.model_validate(row), attachment
+
+
+@app.get("/api/demo/{claim_id}", response_model=ClaimResult)
+def demo(claim_id: str) -> ClaimResult:
+    return analyze(*demo_input(claim_id))
+
+
+@app.get("/api/evidence/demo/{claim_id}", response_model=ExtractedEvidence)
+def demo_evidence(claim_id: str) -> ExtractedEvidence:
+    return extract_evidence(*demo_input(claim_id))
 
 
 class ClaimForm(Claim):
     claim_id: str = "new"
 
 
-@app.post("/api/claims", response_model=ClaimResult)
-def submit(
+def upload_input(
     policy_id: Annotated[str, Form()],
     incident_date: Annotated[str, Form()],
     incident_type: Annotated[str, Form()],
     description: Annotated[str, Form()],
     estimated_amount_eur: Annotated[str, Form()],
     estimate: UploadFile | None = None,
-) -> ClaimResult:
-    from pydantic import ValidationError
-
+) -> ClaimInput:
     try:
         claim = ClaimForm.model_validate({
             "claim_id": uuid4().hex,
@@ -83,4 +96,17 @@ def submit(
     if estimate is not None:
         with estimate.file as file:
             attachment = (estimate.filename or "estimate", file.read(MAX_ESTIMATE_BYTES + 1))
-    return analyze(claim, attachment)
+    return claim, attachment
+
+
+@app.post("/api/claims", response_model=ClaimResult)
+def submit(inputs: Annotated[ClaimInput, Depends(upload_input)]) -> ClaimResult:
+    return analyze(*inputs)
+
+
+@app.post("/api/evidence", response_model=ExtractedEvidence)
+def submit_evidence(inputs: Annotated[ClaimInput, Depends(upload_input)]) -> ExtractedEvidence:
+    claim, attachment = inputs
+    if claim.policy_id not in policies:
+        raise HTTPException(422, "Unknown synthetic policy.")
+    return extract_evidence(claim, attachment)

@@ -1,0 +1,221 @@
+<!doctype html>
+<html lang="en">
+<head>
+  <meta charset="utf-8">
+  <meta name="viewport" content="width=device-width, initial-scale=1">
+  <title>VeriClaim · Claim review</title>
+  <style>
+    * { box-sizing: border-box; }
+    body { margin: 0; background: #f3f6fa; color: #16263b; font: 1rem/1.5 system-ui, sans-serif; }
+    main { max-width: 65rem; margin: auto; padding: 2rem 1rem; }
+    h1, h2, h3, p { margin: 0 0 .65rem; }
+    h1 { font-size: clamp(1.6rem, 4vw, 2.35rem); }
+    .layout { display: grid; grid-template-columns: 1fr 1fr; gap: 1rem; margin-top: 1.5rem; }
+    section, form { background: white; border: 1px solid #d8e1eb; border-radius: .75rem; padding: 1rem; }
+    label { display: block; margin-top: .65rem; font-weight: 600; }
+    input, select, textarea, button { font: inherit; }
+    input, select, textarea {
+      width: 100%; padding: .45rem; border: 1px solid #7b8ca1; border-radius: .3rem;
+      background: white; color: inherit;
+    }
+    button { margin-top: .75rem; padding: .5rem .85rem; border: 0; border-radius: .35rem; background: #12458b; color: white; cursor: pointer; }
+    button:disabled { opacity: .6; cursor: wait; }
+    #result { margin-top: 1rem; }
+    #findings { padding: 0; list-style: none; }
+    #findings li { border-top: 1px solid #d8e1eb; padding: .75rem 0; overflow-wrap: anywhere; }
+    #findings li:target, #findings li:focus { background: #edf4ff; outline: 2px solid #12458b; }
+    .source, small { color: #405770; }
+    #error, #issues { color: #8b281d; }
+    #error { white-space: pre-line; }
+    pre { white-space: pre-wrap; overflow-wrap: anywhere; background: #f3f6fa; padding: .75rem; }
+    @media (max-width: 44rem) { .layout { grid-template-columns: 1fr; } }
+  </style>
+</head>
+<body>
+  <main>
+    <h1>VeriClaim · Claim review</h1>
+    <p>Submit a claim, see the recommendation, and trace the outcome back to its evidence.</p>
+    <div class="layout">
+      <form id="demo-form">
+        <h2>Try a bundled claim</h2>
+        <p>Start with CLM-SYN-001, then try CLM-SYN-002 to see a missing estimate.</p>
+        <label for="demo">Demo claim</label>
+        <select id="demo" required></select>
+        <button disabled>Analyze demo claim</button>
+      </form>
+      <form id="upload-form">
+        <h2>Submit a claim</h2>
+        <label for="policy">Synthetic policy</label>
+        <select id="policy" name="policy_id" required></select>
+        <label for="date">Incident date</label>
+        <input id="date" name="incident_date" type="date" required>
+        <label for="type">Incident type</label>
+        <select id="type" name="incident_type">
+          <option value="collision">Collision</option>
+          <option value="mechanical_failure">Mechanical failure</option>
+        </select>
+        <label for="description">What happened?</label>
+        <textarea id="description" name="description" maxlength="2000" required></textarea>
+        <label for="amount">Claimed amount (EUR)</label>
+        <input id="amount" name="estimated_amount_eur" type="number" min="0" step="0.01" required>
+        <label for="estimate">Repair estimate (optional)</label>
+        <input id="estimate" name="estimate" type="file" accept=".txt,.pdf" aria-describedby="estimate-help">
+        <small id="estimate-help">Text or searchable PDF, up to 5 MB. Include one total in EUR and one ISO date (YYYY-MM-DD).</small>
+        <br>
+        <button disabled>Analyze uploaded claim</button>
+      </form>
+    </div>
+
+    <p id="status" role="status"></p>
+    <p id="error" role="alert"></p>
+    <section id="result" hidden>
+      <h2 id="verdict">Decision</h2>
+      <p id="claim-info"></p>
+      <p id="route"></p>
+      <p id="eligible"></p>
+      <p id="explanation"></p>
+      <h3>Fraud risk</h3>
+      <p id="risk"></p>
+      <ul id="signals"></ul>
+      <ul id="issues"></ul>
+      <h3>Evidence cited in the decision</h3>
+      <ul id="citations"></ul>
+      <details id="policy-support">
+        <summary>Policy interpretation</summary>
+        <p id="interpretation"></p>
+        <ul id="quotes"></ul>
+      </details>
+      <h3>All evidence</h3>
+      <ul id="findings"></ul>
+      <details>
+        <summary>View the EvidenceStore JSON</summary>
+        <pre id="json"></pre>
+      </details>
+    </section>
+  </main>
+  <script>
+    const element = (id) => document.getElementById(id);
+    const buttons = document.querySelectorAll("button");
+
+    async function request(url, options) {
+      const response = await fetch(url, options);
+      const data = await response.json();
+      if (!response.ok) {
+        const detail = Array.isArray(data.detail)
+          ? data.detail.map((issue) => `${issue.loc.at(-1)}: ${issue.msg}`).join("\n")
+          : data.detail;
+        throw new Error(detail || `Request failed (${response.status}).`);
+      }
+      return data;
+    }
+
+    function listItem(text) {
+      const item = document.createElement("li");
+      item.textContent = text;
+      return item;
+    }
+
+    function evidenceLink(id, label) {
+      const link = document.createElement("a");
+      link.href = `#${id}`;
+      link.textContent = label;
+      return link;
+    }
+
+    function showResult(data) {
+      const { decision, evidence_store: store, policy_support: support } = data;
+      const verdicts = { covered: "Covered", not_covered: "Not covered", undetermined: "Needs review" };
+      const routes = { automatic: "Automatic", human_review: "Human review", fraud_review: "Fraud review" };
+      element("verdict").textContent = verdicts[decision.decision];
+      element("claim-info").textContent = `Claim ${store.claim_id} · Policy ${data.policy_id}`;
+      element("route").textContent = `Route: ${routes[decision.route]}`;
+      const hasAmount = decision.eligible_amount_eur !== null;
+      element("eligible").hidden = !hasAmount;
+      element("eligible").textContent = hasAmount
+        ? `Eligible amount: ${new Intl.NumberFormat("en-IE", { style: "currency", currency: "EUR" }).format(decision.eligible_amount_eur)}`
+        : "";
+      element("explanation").textContent = decision.explanation;
+      element("risk").textContent = store.fraud.assessment === "not_assessed"
+        ? "Not assessed: repair evidence is missing or unreadable."
+        : `Risk score: ${decision.fraud_score.toFixed(2)} / 1 (rules-based, not proof of fraud).`;
+      element("signals").replaceChildren(...decision.fraud_signals.map(listItem));
+      const checks = store.consistency.issues.filter((issue) => !decision.fraud_signals.includes(issue));
+      element("issues").replaceChildren(...checks.map(listItem));
+
+      const byId = new Map(store.evidences.map((item) => [item.evidence_id, item]));
+      element("citations").replaceChildren(...decision.citations.map((id) => {
+        const item = document.createElement("li");
+        const clause = byId.get(id).attributes.clause_id;
+        item.append(evidenceLink(id, clause ? `${clause} · ${id}` : id));
+        return item;
+      }));
+      const supportMessages = {
+        disabled: "Using retrieved clauses and deterministic rules. No policy model is configured.",
+        unavailable: "The policy model was unavailable. The decision used the deterministic rules.",
+        rejected: "The model’s output did not pass citation validation. The decision used the deterministic rules.",
+      };
+      element("policy-support").open = false;
+      element("interpretation").textContent = support.status === "generated"
+        ? `Model interpretation: ${support.interpretation}`
+        : supportMessages[support.status];
+      element("quotes").replaceChildren(...support.quotes.map((quote) => {
+        const item = listItem(`“${quote.quote}” — `);
+        item.append(evidenceLink(quote.evidence_id, quote.evidence_id));
+        return item;
+      }));
+
+      element("findings").replaceChildren(...store.evidences.map((evidence) => {
+        const item = document.createElement("li");
+        item.id = evidence.evidence_id;
+        item.tabIndex = -1;
+        const title = document.createElement("h3");
+        title.textContent = evidence.evidence_id;
+        const fact = document.createElement("p");
+        fact.textContent = evidence.claim;
+        const source = document.createElement("div");
+        source.className = "source";
+        source.textContent = `Source: ${evidence.source_ref}`;
+        item.append(title, fact, source);
+        return item;
+      }));
+      element("json").textContent = JSON.stringify(store, null, 2);
+      element("result").hidden = false;
+    }
+
+    async function analyze(url, options) {
+      buttons.forEach((button) => { button.disabled = true; });
+      element("result").hidden = true;
+      element("error").textContent = "";
+      element("status").textContent = "Analyzing claim…";
+      try {
+        showResult(await request(url, options));
+        element("status").textContent = "Claim analysis complete.";
+      } catch (error) {
+        element("status").textContent = "";
+        element("error").textContent = error.message;
+      } finally {
+        buttons.forEach((button) => { button.disabled = false; });
+      }
+    }
+
+    element("demo-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      analyze(`/api/demo/${encodeURIComponent(element("demo").value)}`);
+    });
+    element("upload-form").addEventListener("submit", (event) => {
+      event.preventDefault();
+      const body = new FormData(event.currentTarget);
+      if (!element("estimate").files.length) body.delete("estimate");
+      analyze("/api/claims", { method: "POST", body });
+    });
+
+    request("/api/options").then((options) => {
+      for (const id of options.demo_ids) element("demo").add(new Option(id, id));
+      for (const id of options.policy_ids) element("policy").add(new Option(id, id));
+      buttons.forEach((button) => { button.disabled = false; });
+    }).catch((error) => {
+      element("error").textContent = `Could not load claim options: ${error.message}`;
+    });
+  </script>
+</body>
+</html>

@@ -4,6 +4,35 @@ VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le sy
 
 Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre recommande, les contrats d'echange, un dossier de demonstration et la grille d'evaluation.
 
+## Demo locale : du dossier a la decision
+
+```bash
+python -m venv .venv
+source .venv/bin/activate
+python -m pip install -r requirements.txt
+python -m uvicorn vericlaim.main:app --reload
+```
+
+Ouvrir http://127.0.0.1:8000 et choisir **Analyze demo claim**. Les liens de
+citation pointent vers les preuves et clauses affichees sous le resultat.
+L'interface accepte aussi un devis texte ou un PDF avec du texte selectionnable.
+
+| Cas | Resultat a montrer |
+| --- | --- |
+| `CLM-SYN-001` | Couvert, routage automatique, 1 550 EUR eligibles, clauses `C-01` et `C-05`. |
+| `CLM-SYN-002` | Devis manquant, couverture indeterminee, revue humaine (`C-03`). |
+| `CLM-SYN-003` | Dates et montants contradictoires, revue fraude sans accusation (`C-04`). |
+| `CLM-SYN-004` | Panne mecanique exclue, decision automatique (`C-02`). |
+
+La demo fonctionne sans modele. Pour ajouter une interpretation des clauses
+retrouvees, definir `LLM_MODEL` avant de lancer Uvicorn. `LLM_BASE_URL` correspond
+a une API compatible OpenAI (par defaut `http://127.0.0.1:11434/v1`) et
+`LLM_API_KEY` est facultatif. L'interpretation s'affiche avec des citations
+verifiees. Les regles de decision et le calcul de la franchise restent en code.
+
+Pour verifier le parcours : `python -m pip install -r requirements-dev.txt`,
+puis `python -m pytest -q`.
+
 ## Demarrage rapide
 
 1. Lire [BRIEF.md](BRIEF.md), puis choisir un niveau d'ambition.

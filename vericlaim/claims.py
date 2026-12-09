@@ -40,9 +40,23 @@ class Evidence(BaseModel):
     attributes: dict = Field(default_factory=dict)
 
 
+class ExtractionIssue(BaseModel):
+    code: Literal["missing_document", "extraction_failed"]
+    evidence_id: str
+    message: str
+
+
+class ExtractedEvidence(BaseModel):
+    claim_id: str
+    policy_id: str
+    evidences: list[Evidence]
+    issues: list[ExtractionIssue]
+
+
 class FraudRisk(BaseModel):
     score: float = Field(ge=0, le=1)
     signals: list[str]
+    assessment: Literal["assessed", "not_assessed"] = "assessed"
 
 
 class Consistency(BaseModel):
@@ -109,9 +123,7 @@ def read_estimate(content: bytes, filename: str) -> Estimate:
     return Estimate(amount_eur=Decimal(totals[0].replace(",", ".")), date=date.fromisoformat(dates[0]))
 
 
-def build_evidence(
-    claim: Claim, policy: Policy, clauses: list[Clause], attachment: tuple[str, bytes] | None,
-) -> EvidenceStore:
+def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> ExtractedEvidence:
     evidence = [
         Evidence(
             evidence_id="ev-form-incident", source_type="form", source_ref="claim#/incident",
@@ -121,51 +133,72 @@ def build_evidence(
         Evidence(
             evidence_id="ev-form-amount", source_type="form", source_ref="claim#/estimated_amount_eur",
             claim=f"Customer reports €{claim.estimated_amount_eur}.", confidence=1,
-        ),
-        Evidence(
-            evidence_id="ev-policy-terms", source_type="contract", source_ref=policy.policy_id,
-            claim=f"Coverage: {', '.join(policy.coverage)}. Deductible: €{policy.deductible_eur}.",
-            confidence=1, attributes=policy.model_dump(mode="json"),
+            attributes={"amount_eur": str(claim.estimated_amount_eur)},
         ),
     ]
-    estimate = None
     issues = []
-    signals = []
+    status_id = "ev-estimate-status"
     if attachment is None:
-        issues.append("The repair estimate is missing.")
+        message = "The repair estimate is missing."
+        issues.append(ExtractionIssue(code="missing_document", evidence_id=status_id, message=message))
+        evidence.append(Evidence(
+            evidence_id=status_id, source_type="form", source_ref="claim#/attachments",
+            claim=message, confidence=1,
+        ))
     else:
         name, content = attachment
         try:
             estimate = read_estimate(content, name)
         except ValueError as error:
-            issues.append(str(error))
+            message = str(error)
+            issues.append(ExtractionIssue(code="extraction_failed", evidence_id=status_id, message=message))
             evidence.append(Evidence(
-                evidence_id="ev-estimate-status", source_type="pdf", source_ref=name,
-                claim=str(error), confidence=1,
+                evidence_id=status_id, source_type="pdf", source_ref=name,
+                claim=message, confidence=1,
             ))
-    if attachment is None:
-        evidence.append(Evidence(
-            evidence_id="ev-estimate-status", source_type="form", source_ref="claim#/attachments",
-            claim=issues[0], confidence=1,
-        ))
+        else:
+            evidence.append(Evidence(
+                evidence_id="ev-estimate", source_type="pdf", source_ref=name,
+                claim=f"The repair estimate is €{estimate.amount_eur}, dated {estimate.date}.",
+                confidence=1, attributes=estimate.model_dump(mode="json"),
+            ))
+    return ExtractedEvidence(
+        claim_id=claim.claim_id, policy_id=claim.policy_id, evidences=evidence, issues=issues,
+    )
 
+
+def build_evidence(
+    claim: Claim, policy: Policy, clauses: list[Clause], attachment: tuple[str, bytes] | None,
+) -> EvidenceStore:
+    return enrich_evidence(extract_evidence(claim, attachment), policy, clauses)
+
+
+def enrich_evidence(extracted: ExtractedEvidence, policy: Policy, clauses: list[Clause]) -> EvidenceStore:
+    evidence = list(extracted.evidences)
+    by_id = {item.evidence_id: item for item in evidence}
+    incident = by_id["ev-form-incident"].attributes
+    reported_amount = Decimal(by_id["ev-form-amount"].attributes["amount_eur"])
+    evidence.insert(2, Evidence(
+        evidence_id="ev-policy-terms", source_type="contract", source_ref=policy.policy_id,
+        claim=f"Coverage: {', '.join(policy.coverage)}. Deductible: €{policy.deductible_eur}.",
+        confidence=1, attributes=policy.model_dump(mode="json"),
+    ))
+    issues = [issue.message for issue in extracted.issues]
+    signals = []
     score = 0.0
-    if estimate is not None:
-        evidence.append(Evidence(
-            evidence_id="ev-estimate", source_type="pdf", source_ref=name,
-            claim=f"The repair estimate is €{estimate.amount_eur}, dated {estimate.date}.",
-            confidence=1, attributes=estimate.model_dump(mode="json"),
-        ))
-        if claim.incident.type == "collision":
-            if claim.estimated_amount_eur != estimate.amount_eur:
-                signals.append(f"Reported amount (€{claim.estimated_amount_eur}) differs from estimate (€{estimate.amount_eur}).")
-                score += 0.45
-            if estimate.date < claim.incident.date:
-                signals.append(f"Estimate date ({estimate.date}) predates the incident ({claim.incident.date}).")
-                score += 0.45
+    estimate_evidence = by_id.get("ev-estimate")
+    if estimate_evidence is not None and incident["type"] == "collision":
+        estimate = Estimate.model_validate(estimate_evidence.attributes)
+        incident_date = date.fromisoformat(incident["date"])
+        if reported_amount != estimate.amount_eur:
+            signals.append(f"Reported amount (€{reported_amount}) differs from estimate (€{estimate.amount_eur}).")
+            score += 0.45
+        if estimate.date < incident_date:
+            signals.append(f"Estimate date ({estimate.date}) predates the incident ({incident_date}).")
+            score += 0.45
 
     queries = (
-        ["mechanical failure"] if claim.incident.type == "mechanical_failure"
+        ["mechanical failure"] if incident["type"] == "mechanical_failure"
         else ["collision damage", "deductible"]
     )
     if issues:
@@ -180,7 +213,8 @@ def build_evidence(
             confidence=1, attributes={"clause_id": clause.clause_id},
         ))
     return EvidenceStore(
-        claim_id=claim.claim_id, evidences=evidence, fraud=FraudRisk(score=score, signals=signals),
+        claim_id=extracted.claim_id, evidences=evidence,
+        fraud=FraudRisk(score=score, signals=signals, assessment="not_assessed" if issues else "assessed"),
         consistency=Consistency(
             status="inconsistent" if signals else "ambiguous" if issues else "consistent",
             issues=issues + signals,
