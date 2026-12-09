@@ -14,6 +14,19 @@ uv run uvicorn vericlaim.main:app --reload
 Ouvrir http://127.0.0.1:8000 et choisir **Analyze demo claim**. Les liens de
 citation pointent vers les preuves et clauses affichees sous le resultat.
 L'interface accepte aussi un devis texte ou un PDF avec du texte selectionnable.
+Pour un PDF scanne, installer l'extra OCR et Tesseract sur la machine, puis
+definir `OCR_LANG` si necessaire. Sans OCR disponible, le dossier garde un
+etat explicite et part en revue humaine.
+
+```bash
+uv sync --extra ocr
+tesseract --version
+uv run --env-file .env uvicorn vericlaim.main:app --reload
+```
+
+La commande `--env-file .env` charge `OCR_LANG`, `REVIEW_API_KEY` et les chemins
+des poids depuis le fichier local ; un fichier `.env` n'est pas charge
+automatiquement.
 
 ### Frontend Next.js integre
 
@@ -56,11 +69,15 @@ Pour verifier le parcours : `uv run python -m pytest -q`.
 
 Le backend expose aussi des runs sauvegardes (`GET /api/claims/{claim_id}`),
 les taches de revue (`GET /api/reviews`, `POST /api/reviews/{claim_id}/resolve`)
-et les metriques locales (`GET /api/metrics`). La base SQLite est configuree
+et les metriques locales (`GET /api/metrics`). Ces endpoints necessitent
+`REVIEW_API_KEY` (16 caracteres minimum) dans l'en-tete `X-Review-Key`.
+La base SQLite est configuree
 avec `VERICLAIM_DB_PATH` et contient les resultats structures, pas les fichiers
 bruts. Voir [understanding/backend-agents.md](understanding/backend-agents.md)
 pour le flux des agents. Executer `uv run python -m scripts.evaluate_backend`
 pour les quatre cas synthetiques et un devis illisible, sans modele de vision.
+Les limites restantes sont notees dans
+[understanding/backend-progress.md](understanding/backend-progress.md).
 
 ### Detection photo avec YOLO (optionnelle)
 
@@ -84,6 +101,8 @@ bosses ou rayures. Pour evaluer la detection de dommages, utiliser des poids
 entraines sur les classes du projet et des photos annotees separees, par exemple
 avec [VehiDE](data/vehide/README.md). Les cas integres utilisent des SVG et
 continuent a fonctionner sans modele.
+Un second modele optionnel `YOLO_PART_WEIGHTS` peut identifier les pieces de la
+voiture ; aucun poids de ce type n'est fourni dans le depot.
 
 ## Demarrage rapide
 

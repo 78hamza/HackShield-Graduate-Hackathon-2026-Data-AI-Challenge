@@ -7,6 +7,8 @@ from vericlaim.main import app, demo
 
 
 client = TestClient(app)
+REVIEW_KEY = "synthetic-review-key-for-tests"
+REVIEW_HEADERS = {"X-Review-Key": REVIEW_KEY}
 CLAIM = {
     "policy_id": "POL-SYN-AUTO-001",
     "incident_date": "2026-11-17",
@@ -30,6 +32,7 @@ def test_gate_rejects_invented_citation_and_tampered_amount(monkeypatch):
 
 def test_saved_claim_review_and_metrics(tmp_path, monkeypatch):
     monkeypatch.setenv("VERICLAIM_DB_PATH", str(tmp_path / "claims.sqlite3"))
+    monkeypatch.setenv("REVIEW_API_KEY", REVIEW_KEY)
     monkeypatch.delenv("LLM_MODEL", raising=False)
     covered = client.post("/api/claims", data=CLAIM, files={
         "estimate": ("estimate.txt", b"Zone: front left door\nTotal: 1850 EUR\nDate: 2026-11-18"),
@@ -39,7 +42,7 @@ def test_saved_claim_review_and_metrics(tmp_path, monkeypatch):
     assert covered_data["workflow"]["state"] == "completed"
     assert covered_data["evidence_store"]["consistency"]["findings"] == []
     claim_id = covered_data["decision"]["claim_id"]
-    saved = client.get(f"/api/claims/{claim_id}")
+    saved = client.get(f"/api/claims/{claim_id}", headers=REVIEW_HEADERS)
     assert saved.status_code == 200
     assert saved.json()["result"]["decision"]["eligible_amount_eur"] == "1550"
 
@@ -49,15 +52,15 @@ def test_saved_claim_review_and_metrics(tmp_path, monkeypatch):
     assert missing_data["workflow"]["state"] == "needs_human_review"
     assert missing_data["workflow"]["stages"][0]["status"] == "missing_document"
     review_id = missing_data["decision"]["claim_id"]
-    reviews = client.get("/api/reviews").json()
+    reviews = client.get("/api/reviews", headers=REVIEW_HEADERS).json()
     assert [item["claim_id"] for item in reviews] == [review_id]
-    resolved = client.post(f"/api/reviews/{review_id}/resolve", json={
+    resolved = client.post(f"/api/reviews/{review_id}/resolve", headers=REVIEW_HEADERS, json={
         "reviewer": "demo-reviewer", "outcome": "request_more_evidence", "note": "Please provide the estimate.",
     })
     assert resolved.status_code == 200
     assert resolved.json()["status"] == "resolved"
-    assert client.get("/api/metrics").json()["runs"] == 2
-    assert client.get("/api/metrics").json()["pending_reviews"] == 0
+    assert client.get("/api/metrics", headers=REVIEW_HEADERS).json()["runs"] == 2
+    assert client.get("/api/metrics", headers=REVIEW_HEADERS).json()["pending_reviews"] == 0
 
 
 def test_unreadable_estimate_preserves_provenance_and_routes_to_review(tmp_path, monkeypatch):
@@ -75,6 +78,7 @@ def test_unreadable_estimate_preserves_provenance_and_routes_to_review(tmp_path,
 
 def test_invalid_decision_is_rejected_and_failure_is_saved(tmp_path, monkeypatch):
     monkeypatch.setenv("VERICLAIM_DB_PATH", str(tmp_path / "claims.sqlite3"))
+    monkeypatch.setenv("REVIEW_API_KEY", REVIEW_KEY)
     monkeypatch.delenv("LLM_MODEL", raising=False)
     from vericlaim import workflow
 
@@ -91,7 +95,15 @@ def test_invalid_decision_is_rejected_and_failure_is_saved(tmp_path, monkeypatch
     assert response.status_code == 500
     assert response.json()["detail"]["code"] == "citation_invalid"
     claim_id = response.json()["detail"]["claim_id"]
-    saved = client.get(f"/api/claims/{claim_id}").json()
+    saved = client.get(f"/api/claims/{claim_id}", headers=REVIEW_HEADERS).json()
     assert saved["state"] == "failed"
     assert saved["result"] is None
     assert saved["workflow"]["stages"][-1]["status"] == "failed"
+
+
+def test_review_api_requires_a_configured_key(monkeypatch):
+    monkeypatch.delenv("REVIEW_API_KEY", raising=False)
+    assert client.get("/api/reviews").status_code == 503
+    monkeypatch.setenv("REVIEW_API_KEY", REVIEW_KEY)
+    assert client.get("/api/reviews").status_code == 401
+    assert client.get("/api/reviews", headers={"X-Review-Key": "wrong"}).status_code == 401

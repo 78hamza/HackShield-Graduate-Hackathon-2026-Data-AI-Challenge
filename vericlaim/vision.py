@@ -8,7 +8,7 @@ from typing import Literal
 from PIL import Image, ImageOps
 from pydantic import BaseModel, Field, ValidationError, model_validator
 
-from .claims import Evidence
+from .claims import Evidence, normalize_repair_parts
 
 MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PHOTO_PIXELS = 20_000_000
@@ -21,6 +21,8 @@ class Detection(BaseModel):
     label: str = Field(min_length=1, max_length=100)
     confidence: float = Field(ge=0, le=1)
     box_xyxy: tuple[float, float, float, float]
+    part: str | None = None
+    part_confidence: float | None = Field(default=None, ge=0, le=1)
 
     @model_validator(mode="after")
     def validate_box(self) -> "Detection":
@@ -33,6 +35,7 @@ class Detection(BaseModel):
 class PhotoAnalysis(BaseModel):
     status: Literal["not_provided", "disabled", "invalid_image", "unavailable", "rejected", "analyzed"]
     evidence: Evidence | None = None
+    part_status: Literal["not_configured", "unavailable", "rejected", "analyzed"] = "not_configured"
 
 
 def prepare_photo(content: bytes) -> Image.Image:
@@ -46,7 +49,7 @@ def prepare_photo(content: bytes) -> Image.Image:
         return normalized
 
 
-@lru_cache(maxsize=1)
+@lru_cache(maxsize=2)
 def load_detector(weights: Path):
     from ultralytics import YOLO
 
@@ -72,6 +75,33 @@ def predict_detections(weights: Path, photo: Image.Image) -> list[Detection]:
     ]
 
 
+def _damage_coverage(damage: Detection, part: Detection) -> float:
+    left = max(damage.box_xyxy[0], part.box_xyxy[0])
+    top = max(damage.box_xyxy[1], part.box_xyxy[1])
+    right = min(damage.box_xyxy[2], part.box_xyxy[2])
+    bottom = min(damage.box_xyxy[3], part.box_xyxy[3])
+    intersection = max(0, right - left) * max(0, bottom - top)
+    damage_area = (damage.box_xyxy[2] - damage.box_xyxy[0]) * (damage.box_xyxy[3] - damage.box_xyxy[1])
+    return intersection / damage_area
+
+
+def attach_vehicle_parts(damages: list[Detection], parts: list[Detection]) -> list[Detection]:
+    located = []
+    for damage in damages:
+        candidates = [
+            (part, normalized[0], _damage_coverage(damage, part))
+            for part in parts
+            if part.confidence >= 0.5
+            if (normalized := normalize_repair_parts(part.label))
+        ]
+        match = max(candidates, key=lambda item: item[2], default=None)
+        located.append(
+            damage.model_copy(update={"part": match[1], "part_confidence": match[0].confidence})
+            if match is not None and match[2] >= 0.5 else damage
+        )
+    return located
+
+
 def analyze_photo(attachment: tuple[str, bytes] | None) -> PhotoAnalysis:
     if attachment is None:
         return PhotoAnalysis(status="not_provided")
@@ -95,17 +125,36 @@ def analyze_photo(attachment: tuple[str, bytes] | None) -> PhotoAnalysis:
     except (ImportError, OSError, RuntimeError, ValueError):
         return PhotoAnalysis(status="unavailable")
 
+    part_status: Literal["not_configured", "unavailable", "rejected", "analyzed"] = "not_configured"
+    part_model_name = None
+    if part_weights_value := os.getenv("YOLO_PART_WEIGHTS"):
+        part_weights = Path(part_weights_value).expanduser()
+        if part_weights.suffix.lower() != ".pt" or not part_weights.is_file():
+            part_status = "unavailable"
+        else:
+            try:
+                parts = predict_detections(part_weights, photo)
+                detections = attach_vehicle_parts(detections, parts)
+                part_model_name = part_weights.name
+                part_status = "analyzed"
+            except ValidationError:
+                part_status = "rejected"
+            except (ImportError, OSError, RuntimeError, ValueError):
+                part_status = "unavailable"
+
     if detections:
         labels = ", ".join(dict.fromkeys(item.label for item in detections))
         summary = f"YOLO detections: {labels}."
     else:
         summary = "YOLO found no detections above the threshold. This does not establish an absence of damage."
-    return PhotoAnalysis(status="analyzed", evidence=Evidence(
+    return PhotoAnalysis(status="analyzed", part_status=part_status, evidence=Evidence(
         evidence_id="ev-photo-observation", source_type="image", source_ref=filename,
         claim=summary, confidence=max((item.confidence for item in detections), default=0),
         attributes={
             "model": weights.name,
+            "part_model": part_model_name,
+            "part_status": part_status,
             "confidence_threshold": DETECTION_THRESHOLD,
-            "detections": [item.model_dump(mode="json") for item in detections],
+            "detections": [item.model_dump(mode="json", exclude_none=True) for item in detections],
         },
     ))

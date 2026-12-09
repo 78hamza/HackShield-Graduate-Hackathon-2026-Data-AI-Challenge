@@ -7,6 +7,7 @@ from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
 from fastapi.responses import FileResponse
 from pydantic import BaseModel, Field, ValidationError
 
+from .auth import require_review_access
 from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, extract_evidence
 from .policies import DATA, SYNTHETIC, load_clauses, load_policies
 from .rag import PolicySupport
@@ -123,7 +124,7 @@ def submit(inputs: Annotated[ClaimInput, Depends(upload_input)], photo: UploadFi
     return analyze(*inputs, photo=attachment, persist=True)
 
 
-@app.get("/api/claims/{claim_id}")
+@app.get("/api/claims/{claim_id}", dependencies=[Depends(require_review_access)])
 def saved_claim(claim_id: str) -> dict:
     record = get_run(claim_id)
     if record is None:
@@ -131,7 +132,7 @@ def saved_claim(claim_id: str) -> dict:
     return record
 
 
-@app.get("/api/reviews")
+@app.get("/api/reviews", dependencies=[Depends(require_review_access)])
 def reviews() -> list[dict]:
     return list_reviews()
 
@@ -142,7 +143,7 @@ class ReviewResolution(BaseModel):
     note: str = Field(min_length=1, max_length=2000)
 
 
-@app.post("/api/reviews/{claim_id}/resolve")
+@app.post("/api/reviews/{claim_id}/resolve", dependencies=[Depends(require_review_access)])
 def resolve(claim_id: str, resolution: ReviewResolution) -> dict:
     record = resolve_review(claim_id, resolution.reviewer, resolution.outcome, resolution.note)
     if record is None:
@@ -150,7 +151,7 @@ def resolve(claim_id: str, resolution: ReviewResolution) -> dict:
     return record
 
 
-@app.get("/api/metrics")
+@app.get("/api/metrics", dependencies=[Depends(require_review_access)])
 def metrics() -> dict:
     return run_metrics()
 

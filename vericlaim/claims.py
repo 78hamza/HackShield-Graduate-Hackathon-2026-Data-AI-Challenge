@@ -9,6 +9,7 @@ from pydantic import BaseModel, Field, model_validator
 from pypdf import PdfReader
 from pypdf.errors import PyPdfError
 
+from .ocr import OCRLowQualityError, OCRUnavailableError
 from .policies import Clause, Policy
 
 MAX_ESTIMATE_BYTES = 5 * 1024 * 1024
@@ -33,6 +34,7 @@ class Estimate(BaseModel):
     repair_items: list[str] = Field(default_factory=list)
     repair_parts: list[str] = Field(default_factory=list)
     field_sources: dict[str, str] = Field(default_factory=dict)
+    extraction_method: Literal["text", "ocr"] = "text"
 
 
 class Evidence(BaseModel):
@@ -45,7 +47,7 @@ class Evidence(BaseModel):
 
 
 class ExtractionIssue(BaseModel):
-    code: Literal["missing_document", "extraction_failed"]
+    code: Literal["missing_document", "extraction_failed", "ocr_unavailable", "low_quality"]
     evidence_id: str
     message: str
 
@@ -143,6 +145,7 @@ def normalize_repair_parts(text: str) -> list[str]:
 def read_estimate(content: bytes, filename: str) -> Estimate:
     if not content or len(content) > MAX_ESTIMATE_BYTES:
         raise ValueError("The estimate is empty or exceeds 5 MB.")
+    method: Literal["text", "ocr"] = "text"
     if filename.lower().endswith(".pdf"):
         try:
             reader = PdfReader(BytesIO(content))
@@ -159,13 +162,22 @@ def read_estimate(content: bytes, filename: str) -> Estimate:
     else:
         raise ValueError("Upload a text-based PDF or a UTF-8 text estimate.")
 
+    if filename.lower().endswith(".pdf") and sum(len(page.strip()) for page in pages) < 20:
+        from .ocr import ocr_pdf_pages
+
+        pages = ocr_pdf_pages(content)
+        method = "ocr"
+
     totals: list[tuple[str, str]] = []
     dates: list[tuple[str, str]] = []
     repair_items: list[str] = []
     item_refs: list[str] = []
     for page_number, page_text in enumerate(pages, start=1):
         for line_number, line in enumerate(page_text.splitlines(), start=1):
-            ref = f"{filename}#page={page_number}&line={line_number}" if filename.lower().endswith(".pdf") else f"{filename}#line={line_number}"
+            ref = (
+                f"{filename}#page={page_number}&{'ocr_line' if method == 'ocr' else 'line'}={line_number}"
+                if filename.lower().endswith(".pdf") else f"{filename}#line={line_number}"
+            )
             total = re.fullmatch(r"\s*(?:Montant total TTC|Total(?: TTC)?)\s*:\s*(\d+(?:[.,]\d{1,2})?)\s*(?:EUR|€)\s*", line, re.IGNORECASE)
             estimate_date = re.fullmatch(r"\s*(?:Date du devis|Estimate date|Date)\s*:\s*(\d{4}-\d{2}-\d{2})\s*", line, re.IGNORECASE)
             area = re.fullmatch(r"\s*(?:Zone|Repair areas?|Repairs?|Items?)\s*:\s*(.+?)\s*", line, re.IGNORECASE)
@@ -189,6 +201,7 @@ def read_estimate(content: bytes, filename: str) -> Estimate:
     return Estimate(
         amount_eur=Decimal(totals[0][0].replace(",", ".")), date=estimate_date,
         repair_items=repair_items, repair_parts=parts, field_sources=field_sources,
+        extraction_method=method,
     )
 
 
@@ -219,8 +232,13 @@ def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> Extr
         try:
             estimate = read_estimate(content, name)
         except ValueError as error:
+            code = (
+                "ocr_unavailable" if isinstance(error, OCRUnavailableError)
+                else "low_quality" if isinstance(error, OCRLowQualityError)
+                else "extraction_failed"
+            )
             message = str(error)
-            issues.append(ExtractionIssue(code="extraction_failed", evidence_id=status_id, message=message))
+            issues.append(ExtractionIssue(code=code, evidence_id=status_id, message=message))
             evidence.append(Evidence(
                 evidence_id=status_id, source_type="pdf", source_ref=name,
                 claim=message, confidence=1,
@@ -229,7 +247,8 @@ def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> Extr
             evidence.append(Evidence(
                 evidence_id="ev-estimate", source_type="pdf", source_ref=estimate.field_sources["amount_eur"],
                 claim=f"The repair estimate is €{estimate.amount_eur}, dated {estimate.date}.",
-                confidence=1, attributes=estimate.model_dump(mode="json"),
+                confidence=0.8 if estimate.extraction_method == "ocr" else 1,
+                attributes=estimate.model_dump(mode="json"),
             ))
     return ExtractedEvidence(
         claim_id=claim.claim_id, policy_id=claim.policy_id, evidences=evidence, issues=issues,

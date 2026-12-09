@@ -43,6 +43,10 @@ def assess(extracted: ExtractedEvidence) -> tuple[FraudRisk, Consistency]:
                 part
                 for detection in detections
                 if isinstance(detection, dict)
+                if isinstance(detection.get("confidence"), (int, float)) and detection["confidence"] >= 0.5
+                if detection.get("part_confidence") is None or (
+                    isinstance(detection["part_confidence"], (int, float)) and detection["part_confidence"] >= 0.5
+                )
                 for part in normalize_repair_parts(
                     str(detection.get("part") or detection.get("label") or "")
                 )
@@ -54,7 +58,7 @@ def assess(extracted: ExtractedEvidence) -> tuple[FraudRisk, Consistency]:
                     evidence_ids=["ev-photo-observation", "ev-estimate"],
                 ))
 
-    status = "inconsistent" if findings and any(finding.code not in {"missing_document", "extraction_failed"} for finding in findings) else "ambiguous" if findings else "consistent"
+    status = "inconsistent" if findings and any(finding.code not in {"missing_document", "extraction_failed", "ocr_unavailable", "low_quality"} for finding in findings) else "ambiguous" if findings else "consistent"
     return (
         FraudRisk(score=score, signals=signals, assessment="not_assessed" if extracted.issues else "assessed"),
         Consistency(status=status, issues=[finding.message for finding in findings], findings=findings),

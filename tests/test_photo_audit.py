@@ -8,6 +8,7 @@ from vericlaim.adjudication import decide
 from vericlaim.gate import validate_decision
 from vericlaim.policy_agent import assemble_evidence
 from vericlaim.policies import load_clauses, load_policies
+from vericlaim.vision import Detection, attach_vehicle_parts
 
 
 def test_explicit_photo_part_conflict_routes_to_human_review():
@@ -33,3 +34,13 @@ def test_explicit_photo_part_conflict_routes_to_human_review():
     validate_decision(store, decision)
     assert (decision.decision, decision.route) == ("undetermined", "human_review")
     assert {"ev-photo-observation", "ev-estimate", "ev-policy-c-03"}.issubset(decision.citations)
+
+
+def test_damage_box_gets_a_part_only_when_boxes_overlap():
+    damage = Detection(label="dent", confidence=0.9, box_xyxy=(0.2, 0.2, 0.4, 0.4))
+    matching = Detection(label="front bumper", confidence=0.85, box_xyxy=(0.1, 0.1, 0.5, 0.5))
+    distant = Detection(label="front left door", confidence=0.99, box_xyxy=(0.6, 0.6, 0.9, 0.9))
+    result = attach_vehicle_parts([damage], [distant, matching])
+    assert result[0].part == "front_bumper"
+    assert result[0].part_confidence == 0.85
+    assert attach_vehicle_parts([damage], [distant])[0].part is None
