@@ -4,7 +4,7 @@ from typing import Annotated
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
+from fastapi.responses import HTMLResponse
 from pydantic import ValidationError
 
 from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, build_evidence, decide, extract_evidence
@@ -38,8 +38,14 @@ def analyze(claim: Claim, attachment: tuple[str, bytes] | None) -> ClaimResult:
 
 
 @app.get("/", include_in_schema=False)
-def index() -> FileResponse:
-    return FileResponse(Path(__file__).with_name("index.html"))
+def index() -> HTMLResponse:
+    return HTMLResponse(
+        '<!doctype html><html lang="en"><meta charset="utf-8">'
+        '<meta name="viewport" content="width=device-width, initial-scale=1">'
+        '<title>VeriClaim</title><body style="font:16px system-ui;max-width:560px;margin:12vh auto;padding:24px;color:#171717">'
+        '<h1>VeriClaim demo</h1><p>Start the Next.js interface to use the claims workspace.</p>'
+        '<p><a href="http://localhost:3000">Open the demo</a></p></body></html>'
+    )
 
 
 @app.get("/api/options")

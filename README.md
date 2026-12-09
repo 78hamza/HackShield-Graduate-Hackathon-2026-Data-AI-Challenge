@@ -6,6 +6,12 @@ Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre re
 
 ## Demo locale : du dossier a la decision
 
+Le frontend de demonstration est une petite application Next.js + TypeScript. Le
+serveur FastAPI fournit les options et l'analyse ; Next.js relaie les appels `/api`
+vers FastAPI.
+
+Terminal 1 — API :
+
 ```bash
 python -m venv .venv
 source .venv/bin/activate
@@ -13,9 +19,17 @@ python -m pip install -r requirements.txt
 python -m uvicorn vericlaim.main:app --reload
 ```
 
-Ouvrir http://127.0.0.1:8000 et choisir **Analyze demo claim**. Les liens de
-citation pointent vers les preuves et clauses affichees sous le resultat.
-L'interface accepte aussi un devis texte ou un PDF avec du texte selectionnable.
+Terminal 2 — interface :
+
+```bash
+cd web
+npm install
+npm run dev
+```
+
+Ouvrir http://localhost:3000. Choisir un sample claim ou remplir le formulaire
+pour voir la decision, ses citations et les preuves correspondantes. L'interface
+accepte aussi un devis texte ou un PDF avec du texte selectionnable.
 
 | Cas | Resultat a montrer |
 | --- | --- |
