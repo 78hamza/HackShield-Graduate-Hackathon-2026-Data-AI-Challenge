@@ -21,6 +21,13 @@ YOLO_PART_WEIGHTS=models/car_parts.pt
 4. Vérifier `ev-photo-observation`, `part_status` et les pièces associées aux détections.
    Le conflit formulaire/devis suffit à déclencher la revue même sans vision.
 
+### Vérifier les résultats
+
+Après installation, lancer `uv run --no-sync python -m scripts.evaluate_supplement`.
+Consulter [la décision exemple](results/example-decision.json), [les mesures sur 17 cas](results/audit.json),
+[les six tests supplémentaires](results/challenge-results.json) et [les définitions des métriques](RAPPORT.md#audit-complémentaire-sur-la-version-4fa7255).
+Les indisponibilités sont provoquées pour tester le repli. Les cas supplémentaires sont synthétiques et internes.
+
 ## Installation rapide
 
 Depuis la racine du depot, avec `uv`, Node.js et npm installes :

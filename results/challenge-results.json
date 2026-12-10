@@ -1,0 +1,124 @@
+{
+  "scores": {
+    "0.0": 4,
+    "not_assessed": 1,
+    "0.45": 1
+  },
+  "stages": {
+    "document_extraction": {
+      "statuses": {
+        "completed": 5,
+        "missing_document": 1
+      },
+      "attempts": 5,
+      "failures": 0,
+      "failure_pct": 0.0
+    },
+    "vision": {
+      "statuses": {
+        "not_provided": 6
+      },
+      "attempts": 0,
+      "failures": 0,
+      "failure_pct": null
+    },
+    "consistency_audit": {
+      "statuses": {
+        "completed": 6
+      },
+      "attempts": 6,
+      "failures": 0,
+      "failure_pct": 0.0
+    },
+    "policy_retrieval": {
+      "statuses": {
+        "completed": 6
+      },
+      "attempts": 6,
+      "failures": 0,
+      "failure_pct": 0.0
+    },
+    "snapshot_validation": {
+      "statuses": {
+        "completed": 6
+      },
+      "attempts": 6,
+      "failures": 0,
+      "failure_pct": 0.0
+    },
+    "policy_interpretation": {
+      "statuses": {
+        "disabled": 6
+      },
+      "attempts": 0,
+      "failures": 0,
+      "failure_pct": null
+    },
+    "decision_gate": {
+      "statuses": {
+        "completed": 6
+      },
+      "attempts": 6,
+      "failures": 0,
+      "failure_pct": 0.0
+    }
+  },
+  "schema_errors": 0,
+  "extra_llm_requests": 0,
+  "decisions_correct": 6,
+  "routes_correct": 6,
+  "cases": [
+    {
+      "id": "NR-01",
+      "decision": "covered",
+      "route": "automatic",
+      "decision_correct": true,
+      "route_correct": true,
+      "score": "0.0",
+      "payout": "347",
+      "payout_correct": true
+    },
+    {
+      "id": "NR-02",
+      "decision": "covered",
+      "route": "automatic",
+      "decision_correct": true,
+      "route_correct": true,
+      "score": "0.0",
+      "payout": "0",
+      "payout_correct": true
+    },
+    {
+      "id": "NR-03",
+      "decision": "undetermined",
+      "route": "human_review",
+      "decision_correct": true,
+      "route_correct": true,
+      "score": "not_assessed"
+    },
+    {
+      "id": "NR-04",
+      "decision": "undetermined",
+      "route": "fraud_review",
+      "decision_correct": true,
+      "route_correct": true,
+      "score": "0.45"
+    },
+    {
+      "id": "NR-05",
+      "decision": "not_covered",
+      "route": "automatic",
+      "decision_correct": true,
+      "route_correct": true,
+      "score": "0.0"
+    },
+    {
+      "id": "NR-06",
+      "decision": "undetermined",
+      "route": "human_review",
+      "decision_correct": true,
+      "route_correct": true,
+      "score": "0.0"
+    }
+  ]
+}

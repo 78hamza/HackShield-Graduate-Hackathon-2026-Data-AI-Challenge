@@ -91,3 +91,45 @@ Les scans difficiles et les pièces partiellement visibles peuvent produire des 
 | EV-15 | Same date under a different policy | covered | automatic | automatic | 13.06 |
 | EV-16 | Damage detector raises an unexpected exception | covered | automatic | automatic | 37.05 |
 | EV-17 | Simulated part detections and scan disagree | undetermined | human_review | human_review | 36.39 |
+
+## Audit complémentaire sur la version 4fa7255
+
+Depuis la racine après installation, exécuter `uv run --no-sync python -m scripts.evaluate_supplement`.
+Le script utilise une base temporaire et ne modifie pas le tableau de bord.
+Il exporte [la décision CLM-SYN-001](results/example-decision.json) depuis le champ `decision` de la réponse API.
+Les montants décimaux sont sérialisés en chaînes. La confiance de décision est conventionnelle (0,9 en automatique, 0,5 en revue), sans calibration statistique.
+
+### Distribution et qualité du routage
+
+[Traces agrégées et résultats individuels](results/audit.json) sur les 17 scénarios.
+Sur 12 dossiers évalués, 10 scores valent 0, un vaut 0,45 (EV-08) et un vaut 0,90 (EV-07).
+Les 5 dossiers non évalués sont comptés séparément. Pour une collision, un signal suffit à déclencher la revue fraude.
+Précision par route prédite : automatique 9/9, revue ordinaire 6/6 et revue fraude 1/2.
+Le rappel de la revue ordinaire vaut 6/7 (85,7 %). Aucune décision sans citation valide (0/17).
+Le contrôle du soutien utilise les identifiants attendus par scénario. Il ne mesure pas la fidélité sémantique du texte libre.
+Aucun faux négatif observé sur un seul positif étiqueté.
+
+### Tentatives sans résultat exploitable
+
+| Étape | Échecs / tentatives | Taux | Contexte |
+|---|---:|---:|---|
+| Extraction | 2/14 | 14,29 % | PDF corrompu et panne OCR |
+| Vision | 3/4 | 75 % | Image invalide et deux indisponibilités |
+| Interprétation | 1/1 | 100 % | Unique appel volontairement indisponible |
+| Audit de cohérence | 0/17 | 0 % | |
+| Recherche de clauses | 0/17 | 0 % | |
+| Validation du dossier | 0/17 | 0 % | |
+| Contrôle de décision | 0/17 | 0 % | |
+
+Le dénominateur exclut les 3 devis absents, les 13 photos absentes et les 16 désactivations du LLM.
+Les pannes injectées servent à tester le repli. Ces taux ne mesurent ni la qualité ni la disponibilité en production.
+Les réponses finales ont été revalidées avec ClaimResult (0 erreur sur 17).
+Aucune requête LLM supplémentaire après la première par dossier, donc aucune régénération observée.
+Les erreurs internes d’un modèle réel ne sont pas mesurées.
+
+### Six essais distincts après gel du code
+
+Les [attendus NR-01 à NR-06](results/challenge-cases.json) ont été fixés avant leur première exécution, sans ajuster le code métier ni les prompts.
+[Résultats](results/challenge-results.json) : 6/6 décisions, 6/6 orientations et 2/2 montants vérifiés.
+Les cas couvrent le premier jour de garantie, la franchise modifiée exactement atteinte, le devis absent, le devis antérieur d’un jour, le lendemain de l’expiration et un conflit de pièces.
+Ce lot synthétique interne a été conçu en connaissant les règles. Il reste distinct des 17 cas et ne remplace pas un jeu externe indépendant.

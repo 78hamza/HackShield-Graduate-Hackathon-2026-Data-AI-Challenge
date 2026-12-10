@@ -1,0 +1,8 @@
+[
+ {"id":"NR-01","description":"Collision on first day of cover","incident_date":"2026-01-01","amount":"647","estimate":["2026-01-01","647","front bumper"],"expected":["covered","automatic"],"payout":"347","support":"covered","fraud":false},
+ {"id":"NR-02","description":"Exactly the amended deductible","incident_date":"2026-11-21","policy_id":"POL-SYN-AUTO-005","amount":"700","estimate":["2026-11-22","700","rear bumper"],"expected":["covered","automatic"],"payout":"0","support":"amended","fraud":false},
+ {"id":"NR-03","description":"New collision without estimate","incident_date":"2026-03-18","amount":"393","expected":["undetermined","human_review"],"support":"missing","fraud":false},
+ {"id":"NR-04","description":"Estimate predates incident by one day","incident_date":"2026-08-23","amount":"736","estimate":["2026-08-22","736","front bumper"],"expected":["undetermined","fraud_review"],"support":"fraud","fraud":true},
+ {"id":"NR-05","description":"Collision one day after expiry","incident_date":"2027-01-01","amount":"924","estimate":["2027-01-02","924","rear bumper"],"expected":["not_covered","automatic"],"support":"inactive","fraud":false},
+ {"id":"NR-06","description":"Form claims rear bumper but quote lists front","incident_date":"2026-05-23","amount":"509","part":"rear_bumper","estimate":["2026-05-24","509","front bumper"],"expected":["undetermined","human_review"],"support":"part","fraud":false}
+]
