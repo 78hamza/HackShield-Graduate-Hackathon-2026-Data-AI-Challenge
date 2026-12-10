@@ -28,6 +28,11 @@ La commande `--env-file .env` charge `OCR_LANG`, `REVIEW_API_KEY` et les chemins
 des poids depuis le fichier local ; un fichier `.env` n'est pas charge
 automatiquement.
 
+Si le processus FastAPI ne trouve pas Tesseract, definir `TESSERACT_CMD` dans
+`.env` avec le chemin de l'executable (par exemple `/usr/bin/tesseract`), puis
+redemarrer `make backend`. `make check-ocr` lit le devis scanne avec le meme
+environnement que le backend.
+
 ### Frontend Next.js integre
 
 Le frontend dans `web/` utilise les endpoints FastAPI via un proxy `/api`.

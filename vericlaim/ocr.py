@@ -1,6 +1,9 @@
 """Optional, bounded OCR for scanned PDF estimates."""
 
 import os
+import shutil
+import sys
+from pathlib import Path
 from threading import Lock
 
 
@@ -16,6 +19,18 @@ _pdfium_lock = Lock()  # PDFium calls are not thread-safe.
 MAX_OCR_PIXELS = 12_000_000
 
 
+def _tesseract_executable() -> str:
+    if configured := os.getenv("TESSERACT_CMD"):
+        executable = shutil.which(str(Path(configured).expanduser().resolve()))
+        if executable is None:
+            raise OCRUnavailableError("TESSERACT_CMD does not point to an executable Tesseract binary.")
+        return executable
+    executable = shutil.which("tesseract") or shutil.which("tesseract", path=str(Path(sys.executable).parent))
+    if executable is None:
+        raise OCRUnavailableError("Tesseract is not installed or not on PATH. Install it or set TESSERACT_CMD.")
+    return executable
+
+
 def ocr_pdf_pages(content: bytes) -> list[str]:
     try:
         import pypdfium2 as pdfium
@@ -27,6 +42,7 @@ def ocr_pdf_pages(content: bytes) -> list[str]:
     try:
         # Lock all PDFium operations, including closing its objects. Other specialists still run.
         with _pdfium_lock:
+            pytesseract.pytesseract.tesseract_cmd = _tesseract_executable()
             document = pdfium.PdfDocument(content)
             try:
                 if len(document) > 10:
