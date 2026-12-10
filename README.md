@@ -2,7 +2,24 @@
 
 VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le systeme recoit un dossier de sinistre automobile et produit une decision traceable, un score de risque de fraude et un projet de lettre.
 
-Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre recommande, les contrats d'echange, un dossier de demonstration et la grille d'evaluation.
+**NullRoot • BRANCH_NullRoot** — [Rapport PDF](VeriClaim-NullRoot.pdf) · [Rapport technique](RAPPORT.md) · [Résultats détaillés](web/data/evaluation.json)
+
+Pour tester la version complète depuis la racine, installer uv, Node.js et npm.
+Créer un fichier local `.env` avec les deux chemins ci-dessous et ajouter
+`REVIEW_API_KEY` avec une valeur aléatoire privée de 16 caractères minimum pour la revue.
+Ne jamais publier ce fichier ni la base SQLite.
+
+```dotenv
+YOLO_WEIGHTS=models/damage_best.pt
+YOLO_PART_WEIGHTS=models/car_parts.pt
+```
+
+1. Terminal 1 — `make setup EXTRAS=vision` puis `make backend`.
+2. Terminal 2 — `make frontend`. Ouvrir [la saisie](http://localhost:3000/claims/new).
+3. **Run a sample → Run multimodal case**. Le formulaire indique le pare-chocs avant,
+   le devis indique l’arrière. Résultat attendu **Needs review**, sans montant automatique.
+4. Vérifier `ev-photo-observation`, `part_status` et les pièces associées aux détections.
+   Le conflit formulaire/devis suffit à déclencher la revue même sans vision.
 
 ## Installation rapide
 
@@ -95,8 +112,7 @@ les taches de revue (`GET /api/reviews`, `POST /api/reviews/{claim_id}/resolve`)
 et les metriques locales (`GET /api/metrics`). Ces endpoints necessitent
 `REVIEW_API_KEY` (16 caracteres minimum) dans l'en-tete `X-Review-Key`.
 La base SQLite est configuree
-avec `VERICLAIM_DB_PATH` et contient les resultats structures, pas les fichiers
-bruts. Voir [understanding/backend-agents.md](understanding/backend-agents.md)
+avec `VERICLAIM_DB_PATH` et contient les résultats structurés ainsi que les pièces originales des dossiers transmis en revue. Voir [understanding/backend-agents.md](understanding/backend-agents.md)
 pour le flux des agents. Executer `uv run python -m scripts.evaluate_backend`
 pour les quatre cas synthetiques et un devis illisible, sans modele de vision.
 Les limites restantes sont notees dans
@@ -116,8 +132,7 @@ Dans **Submit a claim**, joindre une photo JPEG ou PNG et, si disponible, un
 devis. L'interface dessine les boites de detection sur la photo. Le resultat
 `ev-photo-observation` conserve les classes, scores et coordonnees normalisees
 `[gauche, haut, droite, bas]`, avec le nom du fichier source. Une absence de
-detection ne prouve pas l'absence de dommage. Les detections ne changent pas
-encore la decision ou le routage.
+detection ne prouve pas l'absence de dommage. Une pièce localisée avec suffisamment de confiance peut déclencher une revue si elle contredit le devis.
 
 Les poids YOLO generiques (COCO) detectent des objets tels que `car`, pas les
 bosses ou rayures. Pour evaluer la detection de dommages, utiliser des poids
@@ -125,7 +140,7 @@ entraines sur les classes du projet et des photos annotees separees, par exemple
 avec [VehiDE](data/vehide/README.md). Les cas integres utilisent des SVG et
 continuent a fonctionner sans modele.
 Un second modele optionnel `YOLO_PART_WEIGHTS` peut identifier les pieces de la
-voiture ; aucun poids de ce type n'est fourni dans le depot.
+voiture. Les deux fichiers de poids sont présents dans cette branche. Voir [sources et limites](RAPPORT.md).
 
 ## Demarrage rapide
 

@@ -1,0 +1,86 @@
+# VeriClaim | NullRoot
+HackShield E2 • Data & AI • 10 décembre 2026 • Version évaluée 3c9b204
+
+## Du dossier à la décision
+Le prototype traite un sinistre automobile. Il distingue la couverture du contrat, le montant éligible et la personne qui doit vérifier le dossier. Chaque décision renvoie aux preuves utilisées.
+
+### Contributions de l’équipe
+À partir du kit de départ et de ses contrats de données, nous avons intégré une API FastAPI, une interface Next.js, la lecture de devis, deux modèles de vision, la sélection des clauses, un contrôle de cohérence et une file de revue SQLite protégée par clé. Le tableau de bord présente les résultats reproductibles.
+
+### Parcours d’un dossier
+1. Le coordinateur valide le formulaire. Le lecteur enregistre séparément la déclaration du client et le montant demandé.
+2. Le spécialiste documentaire extrait la date, le total en euros et les pièces du devis. Tesseract lit les scans. Une extraction ambiguë exige une revue.
+3. YOLO11m détecte les dommages. YOLO11n localise les pièces. Le rapprochement mesure la fraction de la boîte du dommage couverte par celle de la pièce. Le système conserve les scores séparément. Une photo sans détection ne prouve rien sur l’absence de dégâts.
+4. L’audit compare montants, dates et pièces. Un désaccord de pièce peut déclencher une revue humaine. Une différence de montant ou un devis antérieur au sinistre ajoute 0,45 par signal. Ce score heuristique ne mesure pas une probabilité de fraude.
+5. Le moteur sélectionne les clauses applicables à la date du sinistre. L’arbitre reçoit uniquement les preuves structurées validées. Le contrôle final vérifie les références et le calcul. Un modèle de langage facultatif explique les clauses sans fixer la décision.
+
+### Exemple de changement contractuel
+POL-SYN-AUTO-005, collision de 1 850 €. Le 30 juin 2026, la franchise de 300 € laisse 1 550 €. Le 1er juillet, A-01 porte la franchise à 700 €, soit 1 150 €. Les tests EV-13 et EV-14 utilisent un autre montant (1 420 €), donc 1 120 € puis 720 €.
+
+## Protocole et résultats
+Les quatre dossiers fournis dans data/synthetic-dataset sont évalués séparément des 17 scénarios de data/evaluation/cases.json. Le second protocole appelle l’API ASGI avec une base temporaire. Certaines pannes et observations sont simulées. Les chiffres proviennent de web/data/evaluation.json au commit évalué.
+
+### Quatre cas fournis • 4/4 décisions, routes et citations requises
+- CLM-SYN-001 — Collision couverte, 1 550 € éligibles après franchise (C-01, C-05).
+- CLM-SYN-002 — Justificatif manquant, revue humaine (C-03).
+- CLM-SYN-003 — Incohérences, revue fraude (C-01, C-04).
+- CLM-SYN-004 — Panne mécanique exclue (C-02).
+Un devis illisible supplémentaire déclenche une revue. La suite complète compte 41 tests réussis.
+
+### Mesures sur les 17 scénarios
+- Décisions correctes 17/17 (100 %). Orientations correctes 16/17 (94,1 %).
+- 9 automatiques, 6 revues humaines ordinaires (35,3 %) et 2 revues fraude. Au total, 8/17 nécessitent un examinateur (47,1 %).
+- 33/33 champs attendus et 79/79 citations valides et étayées selon les contrôles programmés. Sur les trois tests contractuels, 3/3 versions et montants corrects, 7/7 clauses requises et aucune clause hors périmètre.
+- Fraude • 1 vrai positif, 1 faux positif, 15 vrais négatifs et 0 faux négatif. Précision 50 %, rappel 100 %, F1 66,7 %. Un seul cas positif limite fortement la portée du rappel.
+
+### EV-08 • Une erreur d’orientation
+Le montant initial de 1 000 € omettait la taxe. Le devis corrigé atteint 1 200 €. La règle signale l’écart et oriente vers la fraude au lieu de la revue ordinaire. La couverture reste indéterminée, ce qui explique l’écart entre les deux métriques.
+
+### Temps et coût
+Moyenne 25,04 ms par dossier, p95 84,24 ms sur les 17 cas. Sans service payant, le coût d’API externe est de 0 €. À titre illustratif, une machine à 1 €/h utilisée pendant 0,02504 s coûte environ 0,000007 € par cas. Cette estimation exclut veille, stockage, revue et inférence réelle sur GPU.
+
+## Vérification et limites
+### Reproduction depuis la racine
+Après installation complète selon le README, exécuter les commandes suivantes. La dernière régénère le tableau de bord et les durées peuvent varier.
+
+```bash
+uv run --no-sync python -m pytest -q
+make check-ocr
+uv run --no-sync python -m scripts.evaluate_backend
+uv run --no-sync python -m scripts.evaluate_scorecard
+```
+
+### Contrôle multimodal réel
+Le navigateur affiche « Needs review » pour la démonstration combinant formulaire avant et devis arrière. Le scan web/public/demo/repair-estimate.pdf donne 1 850 € au 19 septembre 2026. Le test API avec damage.jpg a exécuté les deux modèles. Le conflit de pièces ne suffit pas à conclure à une fraude. La file refuse une requête sans clé (401).
+
+### Sources des données et des modèles
+- Kit HackShield E2 • dossiers synthétiques et contrats du dépôt. Les scénarios EV complètent ces cas. VehiDE reste une piste d’évaluation, sans entraînement ni mesure sur ce corpus ici.
+- Photo de démonstration • Santeri Viinamäki, Broken car front bumper, Wikimedia Commons, CC BY-SA 4.0. Lien et attribution dans le README.
+- Dommages • [shanexf/car-damage-yolo11m-ft](https://huggingface.co/shanexf/car-damage-yolo11m-ft) • models/damage_best.pt
+- Pièces • [konst22/yolo11n-carparts-seg](https://huggingface.co/konst22/yolo11n-carparts-seg) • models/car_parts.pt
+Les fiches indiquées ne permettent pas de confirmer les droits de redistribution des fichiers locaux. Vérifier la provenance et les autorisations avant redistribution.
+
+### Limites et perspectives
+Les scans difficiles et les pièces partiellement visibles peuvent produire des erreurs. L’essai réel valide le raccordement des modèles. Il ne mesure ni les dommages manqués ni les fausses localisations. Prévoir des photos inédites annotées, y compris des véhicules intacts, puis mesurer précision et rappel à IoU ≥ 0,5 avec scripts.evaluate_vision_parts. Ajouter des cas de taxes, calibrer les alertes et tester la charge simultanée. Les pièces escaladées restent en SQLite. Réserver cette démonstration aux données de test.
+
+## Annexe • résultats par scénario
+
+| ID | Scénario | Décision | Route observée | Route attendue | ms |
+|---|---|---|---|---|---:|
+| EV-01 | Front bumper impact; estimate agrees with form | covered | automatic | automatic | 84.24 |
+| EV-02 | Damage to right front door; deductible exceeds repair cost | covered | automatic | automatic | 14.87 |
+| EV-03 | Collision before the policy starts | not_covered | automatic | automatic | 11.78 |
+| EV-04 | Engine failure without impact | not_covered | automatic | automatic | 11.13 |
+| EV-05 | Estimate has yet to arrive | undetermined | human_review | human_review | 11.06 |
+| EV-06 | Estimate PDF is damaged | undetermined | human_review | human_review | 18.92 |
+| EV-07 | Estimate predates the collision and total differs | undetermined | fraud_review | fraud_review | 16.83 |
+| EV-08 | Original amount omitted tax; corrected estimate received | undetermined | fraud_review | human_review | 16.88 |
+| EV-09 | Claimed part differs from the estimate | undetermined | human_review | human_review | 13.16 |
+| EV-10 | Scanned estimate with OCR service unavailable | undetermined | human_review | human_review | 18.87 |
+| EV-11 | Complete claim during policy and vision model outages | covered | automatic | automatic | 80.24 |
+| EV-12 | Photo bytes are unreadable and estimate is missing | undetermined | human_review | human_review | 13.71 |
+| EV-13 | Claim before deductible amendment | covered | automatic | automatic | 13.71 |
+| EV-14 | Same claim on amendment effective date | covered | automatic | automatic | 13.72 |
+| EV-15 | Same date under a different policy | covered | automatic | automatic | 13.06 |
+| EV-16 | Damage detector raises an unexpected exception | covered | automatic | automatic | 37.05 |
+| EV-17 | Simulated part detections and scan disagree | undetermined | human_review | human_review | 36.39 |
