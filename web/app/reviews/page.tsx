@@ -289,13 +289,14 @@ export default function Reviews() {
                   </h2>
 
                   <span className="text-sm text-vc-text2">
-                    {task.status === "pending" ? "Pending review" : "Resolved"}
+                    {task.status === "pending" ? taskLabel(task) : "Resolved"}
                   </span>
                 </div>
               </header>
 
               {result ? (
                 <div className="space-y-10 pt-4 pb-8">
+                  <p className="text-sm leading-6 text-vc-text2">{result.decision.explanation}</p>
 
                   {/* What needs checking */}
                   <section>

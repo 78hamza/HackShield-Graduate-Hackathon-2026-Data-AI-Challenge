@@ -37,16 +37,18 @@ export type ClaimResultData = {
     interpretation: string | null;
     quotes: { quote: string; evidence_id: string }[];
   };
-  photo_analysis: {
-    status: "not_provided" | "disabled" | "invalid_image" | "unavailable" | "rejected" | "analyzed";
-    evidence: Evidence | null;
-    part_status?: "not_configured" | "unavailable" | "rejected" | "analyzed";
-    part_localization?: {
-      status: "not_assessed" | "no_detections" | "unlocated" | "partial" | "located";
-      total_detections: number;
-      located_detections: number;
-      parts: string[];
-    };
+  photo_analysis: PhotoAnalysis;
+};
+
+export type PhotoAnalysis = {
+  status: "not_provided" | "disabled" | "invalid_image" | "unavailable" | "rejected" | "analyzed";
+  evidence: Evidence | null;
+  part_status?: "not_configured" | "unavailable" | "rejected" | "analyzed";
+  part_localization?: {
+    status: "not_assessed" | "no_detections" | "unlocated" | "partial" | "located";
+    total_detections: number;
+    located_detections: number;
+    parts: string[];
   };
 };
 

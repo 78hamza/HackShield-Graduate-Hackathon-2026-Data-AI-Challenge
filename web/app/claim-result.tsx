@@ -110,6 +110,7 @@ export function ClaimResult({
 
   const claimAmount = amountEvidence?.claim;
   const eligibleAmount = decision.eligible_amount_eur;
+  const policyTerms = store.evidences.find((item) => item.evidence_id === "ev-policy-terms")?.attributes;
 
   const fraudNotAssessed = store.fraud.assessment === "not_assessed";
   const fraudScore = fraudNotAssessed
@@ -121,15 +122,16 @@ export function ClaimResult({
       <li
         id={item.evidence_id}
         key={item.evidence_id}
-        className="group grid grid-cols-[145px_minmax(0,1fr)] items-start gap-4 border-b border-vc-line py-3 transition-colors hover:bg-vc-field/50 max-[640px]:grid-cols-1 max-[640px]:gap-1"
+        className="group grid scroll-mt-6 grid-cols-[145px_minmax(0,1fr)] items-start gap-4 border-b border-vc-line py-3 transition-colors target:bg-vc-field hover:bg-vc-field/50 max-[640px]:grid-cols-1 max-[640px]:gap-1"
       >
         <span className="font-vc-mono text-[10px] uppercase leading-5 tracking-wide text-vc-text2">
           {evidenceLabel(item)}
         </span>
 
-        <p className="min-w-0 text-sm leading-5 text-vc-ink [overflow-wrap:anywhere]">
-          {formatEvidenceDates(item.claim)}
-        </p>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <p className="text-sm leading-5 text-vc-ink">{formatEvidenceDates(item.claim)}</p>
+          <small className="font-vc-mono text-vc-text2">{item.evidence_id} · {item.source_ref}</small>
+        </div>
       </li>
     );
   }
@@ -161,6 +163,21 @@ export function ClaimResult({
             >
               {firstSentence(decision.explanation)}
             </p>
+            {eligibleAmount !== null && typeof policyTerms?.deductible_eur === "number" && (
+              <p className="mt-2 text-sm text-vc-text2">
+                {euro.format(policyTerms.deductible_eur)} deductible
+                {typeof policyTerms.amendment_clause_id === "string" && ` · Amendment ${policyTerms.amendment_clause_id}`}
+              </p>
+            )}
+            {usedEvidence.length > 0 && (
+              <nav aria-label="Decision citations" className="mt-3 flex flex-wrap gap-2">
+                {usedEvidence.map((item) => (
+                  <a key={item.evidence_id} href={`#${item.evidence_id}`} className="border border-vc-line px-2 py-1 text-xs text-vc-accent">
+                    {evidenceLabel(item)}
+                  </a>
+                ))}
+              </nav>
+            )}
           </div>
 
           <div className="shrink-0 border-l-2 border-vc-accent pl-5 sm:min-w-[180px]">
@@ -265,6 +282,19 @@ export function ClaimResult({
       {/* Policy review */}
       <section aria-label="Policy review">
         <ReviewEvidence result={result} />
+        {support.status === "generated" && (
+          <details className="border-t border-vc-line pt-4">
+            <summary className="cursor-pointer text-sm font-medium">Policy interpretation</summary>
+            <p className="mt-3 text-sm text-vc-text2">{support.interpretation}</p>
+            <ul className="mt-2 space-y-2">
+              {support.quotes.map(({ quote, evidence_id }) => (
+                <li key={`${evidence_id}:${quote}`} className="text-sm text-vc-text2">
+                  {quote} · <code>{evidence_id}</code>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
       </section>
 
       {/* Evidence */}
@@ -312,22 +342,11 @@ export function ClaimResult({
       </section>
 
       {/* Photo analysis */}
-      <section
-        aria-labelledby="photo-analysis-title"
-        className="border border-vc-line bg-vc-white p-5 sm:p-6"
-      >
-        <h3
-          id="photo-analysis-title"
-          className="mb-5 text-base font-medium tracking-[-0.02em] text-vc-ink"
-        >
-          Photo analysis
-        </h3>
-
-        <PhotoEvidence
-          analysis={result.photo_analysis}
-          file={photoFile}
-        />
-      </section>
+      {result.photo_analysis.status !== "not_provided" && (
+        <div className="border border-vc-line bg-vc-white p-5 sm:p-6">
+          <PhotoEvidence analysis={result.photo_analysis} file={photoFile} />
+        </div>
+      )}
 
       {/* Review process */}
       <section aria-label="Review process">

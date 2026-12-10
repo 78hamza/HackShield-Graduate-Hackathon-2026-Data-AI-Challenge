@@ -1,7 +1,23 @@
 "use client";
 
 import { useEffect, useState } from "react";
-import type { PhotoAnalysis } from "@/lib/claim-api";
+import { photoDetections, type PhotoAnalysis } from "@/lib/claim-api";
+
+const analysisStatus: Record<PhotoAnalysis["status"], string> = {
+  not_provided: "No damage photo was submitted.",
+  disabled: "Photo received. The damage detector is disabled.",
+  invalid_image: "The damage photo could not be read.",
+  unavailable: "The damage detector is unavailable.",
+  rejected: "The damage detector returned invalid results.",
+  analyzed: "Photo analysis completed.",
+};
+
+const partStatus = {
+  not_configured: "The vehicle part detector is not configured.",
+  unavailable: "The vehicle part detector is unavailable.",
+  rejected: "The vehicle part detector returned invalid results.",
+  analyzed: null,
+};
 
 type PhotoEvidenceProps = {
   analysis: PhotoAnalysis;
@@ -14,7 +30,7 @@ export function PhotoEvidence({ analysis, file }: PhotoEvidenceProps) {
   const [zoom, setZoom] = useState(1);
 
   useEffect(() => {
-    if (!file) {
+    if (!file || analysis.status === "invalid_image") {
       setImageUrl(null);
       return;
     }
@@ -23,7 +39,7 @@ export function PhotoEvidence({ analysis, file }: PhotoEvidenceProps) {
     setImageUrl(url);
 
     return () => URL.revokeObjectURL(url);
-  }, [file]);
+  }, [file, analysis.status]);
 
   useEffect(() => {
     if (!isOpen) return;
@@ -51,6 +67,10 @@ export function PhotoEvidence({ analysis, file }: PhotoEvidenceProps) {
     setIsOpen(false);
     setZoom(1);
   }
+
+  const detections = photoDetections(analysis.evidence);
+  const localization = analysis.part_localization;
+  if (analysis.status === "not_provided") return null;
 
   return (
     <>
@@ -89,42 +109,31 @@ export function PhotoEvidence({ analysis, file }: PhotoEvidenceProps) {
           </div>
         )}
 
-        {/* Analysis */}
-        {analysis && (
-          <div className="space-y-6">
-            <div>
-              <p className="text-[11px] font-vc-mono uppercase tracking-[0.12em] text-neutral-500">
-                Analysis
-              </p>
-
-              <p className="mt-2 text-sm leading-6 text-neutral-700">
-                {analysis.summary}
-              </p>
-            </div>
-
-            {/* What needs checking */}
-            {analysis.checks?.length > 0 && (
-              <div>
-                <h4 className="text-sm font-semibold tracking-tight text-neutral-950">
-                  What needs checking
-                </h4>
-                <ul className="mt-3 divide-y divide-vc-line border-y border-vc-line">
-                  {analysis.checks.map((item, index) => (
-                    <li key={index} className="py-4">
-                      <p className="text-sm font-semibold leading-5 text-vc-accent">
-                        {item.title}
-                      </p>
-
-                      <p className="mt-1.5 text-sm leading-6 text-neutral-600">
-                        {item.description}
-                      </p>
-                    </li>
-                  ))}
-                </ul>
-              </div>
-            )}
-          </div>
-        )}
+        <div className="space-y-4">
+          <p className="text-sm leading-6 text-neutral-700">
+            {analysis.evidence?.claim ?? analysisStatus[analysis.status]}
+          </p>
+          {analysis.status === "analyzed" && analysis.part_status && partStatus[analysis.part_status] && (
+            <p className="text-sm text-neutral-600">{partStatus[analysis.part_status]}</p>
+          )}
+          {localization && localization.total_detections > 0 && (
+            <p className="text-sm text-neutral-600">
+              {localization.located_detections} of {localization.total_detections} damage detections linked to a vehicle part
+              {localization.parts.length > 0 && ` · ${localization.parts.map((part) => part.replaceAll("_", " ")).join(", ")}`}
+            </p>
+          )}
+          {detections.length > 0 && (
+            <ol className="list-decimal divide-y divide-vc-line border-y border-vc-line pl-5 text-sm text-vc-ink">
+              {detections.map((detection, index) => (
+                <li key={index} className="py-2">
+                  {detection.label.replaceAll("_", " ")}
+                  {detection.part && ` · ${detection.part.replaceAll("_", " ")}`}
+                  { ` · ${Math.round(detection.confidence * 100)}% detector confidence` }
+                </li>
+              ))}
+            </ol>
+          )}
+        </div>
       </section>
 
       {/* Full-screen image viewer */}
@@ -188,16 +197,31 @@ export function PhotoEvidence({ analysis, file }: PhotoEvidenceProps) {
 
           {/* Image */}
           <div className="flex h-full w-full items-center justify-center overflow-auto pt-12">
-            <img
-              src={imageUrl}
-              alt="Full-size vehicle damage"
-              draggable={false}
-              style={{
-                transform: `scale(${zoom})`,
-                transition: "transform 180ms ease",
-              }}
-              className="max-h-full max-w-full object-contain"
-            />
+            <div
+              className="relative max-w-full shrink-0"
+              style={{ transform: `scale(${zoom})`, transition: "transform 180ms ease" }}
+            >
+              <img
+                src={imageUrl}
+                alt="Full-size vehicle damage"
+                draggable={false}
+                className="block h-auto max-h-[calc(100svh-7rem)] w-auto max-w-full"
+              />
+              <div className="pointer-events-none absolute inset-0" aria-hidden="true">
+                {detections.map(({ box_xyxy: [left, top, right, bottom] }, index) => (
+                  <span
+                    key={index}
+                    className="absolute border-2 border-vc-accent"
+                    style={{
+                      left: `${left * 100}%`, top: `${top * 100}%`,
+                      width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%`,
+                    }}
+                  >
+                    <span className="absolute left-0 top-0 bg-vc-accent px-1 text-xs text-white">{index + 1}</span>
+                  </span>
+                ))}
+              </div>
+            </div>
           </div>
         </div>
       )}

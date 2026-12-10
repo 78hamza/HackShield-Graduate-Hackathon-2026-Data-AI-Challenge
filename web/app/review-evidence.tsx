@@ -8,11 +8,13 @@ const sourceLabels: Record<string, string> = {
   audio: "Audio",
 };
 
-function getEvidenceHighlight(item: Evidence) {
+function getEvidenceHighlight(item: Evidence, result: ClaimResultData) {
   const { reported_part, repair_parts } = item.attributes;
 
   const parts =
-    item.source_type === "pdf" && Array.isArray(repair_parts)
+    item.evidence_id === "ev-photo-observation"
+      ? result.photo_analysis.part_localization?.parts ?? []
+      : item.source_type === "pdf" && Array.isArray(repair_parts)
       ? repair_parts
       : typeof reported_part === "string"
         ? [reported_part]
@@ -20,9 +22,7 @@ function getEvidenceHighlight(item: Evidence) {
 
   if (parts.length === 0) return item.claim;
 
-  return parts
-    .map((part) => part.replaceAll("_", " "))
-    .join(", ");
+  return parts.filter((part): part is string => typeof part === "string").map((part) => part.replaceAll("_", " ")).join(", ") || item.claim;
 }
 
 function getSourceLocation(item: Evidence) {
@@ -33,7 +33,11 @@ function getSourceLocation(item: Evidence) {
   const name = resource.split("/").pop() || resource;
   const page = fragment.match(/(?:^|&)page=(\d+)/)?.[1];
 
-  if (page) return `${name} · Page ${page}`;
+  if (page) {
+    const ocrLine = fragment.match(/(?:^|&)ocr_line=(\d+)/)?.[1];
+    const line = fragment.match(/(?:^|&)line=(\d+)/)?.[1];
+    return [name, `Page ${page}`, ocrLine ? `OCR line ${ocrLine}` : line ? `Line ${line}` : null].filter(Boolean).join(" · ");
+  }
 
   const section = fragment
     .split(/[/?&]/)
@@ -56,41 +60,39 @@ export function ReviewEvidence({
 
   if (!findings.length) return null;
 
-  const evidenceIds = [
-    ...new Set(findings.flatMap((finding) => finding.evidence_ids)),
-  ].slice(0, 4);
-
   return (
     <section className="py-10">
       <h2 className="text-2xl font-medium text-vc-ink">
         What needs checking
       </h2>
 
-      <div className="mt-5 grid gap-3 sm:grid-cols-2">
-        {evidenceIds.map((id) => {
-          const item = sources.get(id);
-          if (!item) return null;
-
-          return (
-            <article
-              key={id}
-              className="min-w-0 border border-vc-line p-4 transition-colors hover:border-vc-accent/50"
-            >
-              <p className="text-sm font-medium text-vc-bracket">
-                {sourceLabels[item.source_type] ?? "Evidence"}
-              </p>
-
-              <p className="mt-2 text-lg font-medium capitalize text-vc-ink">
-                {getEvidenceHighlight(item)}
-              </p>
-
-              <p className="mt-4 border-t border-vc-line pt-3 text-sm text-vc-text2">
-                {getSourceLocation(item)}
-              </p>
-            </article>
-          );
-        })}
-      </div>
+      {findings.map((finding) => (
+        <div key={finding.code} className="mt-5">
+          <p className="text-sm leading-6 text-vc-ink">{finding.message}</p>
+          <div className="mt-3 grid gap-3 sm:grid-cols-2">
+            {finding.evidence_ids.map((id) => {
+              const item = sources.get(id);
+              if (!item) return <p key={id} className="text-sm text-vc-text2">Evidence unavailable · {id}</p>;
+              const highlight = getEvidenceHighlight(item, result);
+              return (
+                <article key={id} className="min-w-0 border border-vc-line p-4 transition-colors hover:border-vc-accent/50">
+                  <p className="text-sm font-medium text-vc-bracket">
+                    {sourceLabels[item.source_type] ?? "Evidence"}
+                  </p>
+                  <p className="mt-2 text-lg font-medium text-vc-ink [overflow-wrap:anywhere]">{highlight}</p>
+                  {highlight !== item.claim && (
+                    <p className="mt-2 text-sm text-vc-text2 [overflow-wrap:anywhere]">{item.claim}</p>
+                  )}
+                  <p className="mt-4 border-t border-vc-line pt-3 text-sm text-vc-text2 [overflow-wrap:anywhere]">
+                    {getSourceLocation(item)}
+                    <code className="mt-1 block font-vc-mono text-xs">{id}</code>
+                  </p>
+                </article>
+              );
+            })}
+          </div>
+        </div>
+      ))}
     </section>
   );
 }
