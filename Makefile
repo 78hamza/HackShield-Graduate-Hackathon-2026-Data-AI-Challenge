@@ -2,7 +2,7 @@
 
 UV ?= uv
 NPM ?= npm
-API_PORT ?= 8000
+API_PORT ?= 9000
 WEB_PORT ?= 3000
 API_BASE_URL ?= http://127.0.0.1:$(API_PORT)
 ENV_FILE ?= .env
