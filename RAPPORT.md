@@ -1,5 +1,11 @@
 # VeriClaim | NullRoot
-HackShield E2 • Data & AI • 10 décembre 2026 • Version évaluée 3c9b204
+HackShield E2 • Data & AI • 10 décembre 2026 
+
+## Team members:
+| Nom complete | Gmail | github |
+|---|---|---|
+| Hamza Bouzian | bouzianh78@gmail.com | 78hamza |
+| Ahrabare Zakariae | ahrabare122@gmail.com  | Zakka01 |
 
 ## Du dossier à la décision
 Le prototype traite un sinistre automobile. Il distingue la couverture du contrat, le montant éligible et la personne qui doit vérifier le dossier. Chaque décision renvoie aux preuves utilisées.

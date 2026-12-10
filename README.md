@@ -4,6 +4,13 @@ VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le sy
 
 **NullRoot • BRANCH_NullRoot** — [Rapport PDF](VeriClaim-NullRoot.pdf) · [Rapport technique](RAPPORT.md) · [Résultats détaillés](web/data/evaluation.json)
 
+## Team members:
+| Nom complete | Gmail | github |
+|---|---|---|
+| Hamza Bouzian | bouzianh78@gmail.com | 78hamza |
+| Ahrabare Zakariae | ahrabare122@gmail.com  | Zakka01 |
+
+
 Pour tester la version complète depuis la racine, installer uv, Node.js et npm.
 Créer un fichier local `.env` avec les deux chemins ci-dessous et ajouter
 `REVIEW_API_KEY` avec une valeur aléatoire privée de 16 caractères minimum pour la revue.
