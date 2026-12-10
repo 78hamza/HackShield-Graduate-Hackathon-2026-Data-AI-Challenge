@@ -1,10 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useEffect, useRef, useState } from "react";
 import { ArrowLeft, FileText, Image as ImageIcon } from "lucide-react";
 import type { DragEvent, FormEvent } from "react";
-import { claimApi, vehicleParts, type ClaimOptions, type ClaimResultData } from "@/lib/claim-api";
+import { claimApi, type ClaimOptions, type ClaimResultData } from "@/lib/claim-api";
 import { ClaimResult, ResultSkeleton } from "@/app/claim-result";
 import { VcShell } from "@/components/vc-shell";
 import {
@@ -120,7 +119,6 @@ function DocSlot({
   function take(next: File | undefined) {
     if (!next) return;
     if (!accepted(next, accept)) return onError(`${next.name}: ${acceptHelp}`);
-    if (next.size === 0) return onError(`${next.name} is empty.`);
     if (next.size > MAX_BYTES) return onError(`${next.name} is larger than 5 MB.`);
     onError("");
     onChange(next);
@@ -228,14 +226,12 @@ export default function NewClaimPage() {
   const [fileError, setFileError] = useState("");
   const [result, setResult] = useState<ClaimResultData | null>(null);
   const [submittedPhoto, setSubmittedPhoto] = useState<File | null>(null);
-  const [saved, setSaved] = useState(false);
 
   const [policyId, setPolicyId] = useState("");
   const [incidentDate, setIncidentDate] = useState(today());
   const [incidentType, setIncidentType] = useState("collision");
   const [amount, setAmount] = useState("");
   const [description, setDescription] = useState("");
-  const [reportedPart, setReportedPart] = useState("");
   const [estimate, setEstimate] = useState<File | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
 
@@ -265,21 +261,17 @@ export default function NewClaimPage() {
     panelRef.current?.scrollIntoView({ behavior: reduce ? "auto" : "smooth", block: "start" });
   }, [step]);
 
-  async function review(
-    load: () => Promise<{ result: ClaimResultData; photoFile: File | null }>,
-    from: number,
-    persist: boolean,
-  ) {
+  async function review(load: () => Promise<ClaimResultData>, photoFile: File | null, from: number) {
     setBusy(true);
     setError("");
     setStatus("Reviewing your claim…");
+    setResult(null);
     setSampleOpen(false);
     setStep(4);
     try {
-      const { result, photoFile } = await load();
+      const data = await load();
       setSubmittedPhoto(photoFile);
-      setSaved(persist);
-      setResult(result);
+      setResult(data);
       setStatus("Your claim review is ready.");
     } catch (cause) {
       setStatus("");
@@ -297,7 +289,6 @@ export default function NewClaimPage() {
     body.set("incident_type", incidentType);
     body.set("estimated_amount_eur", amount);
     body.set("description", description);
-    if (incidentType === "collision" && reportedPart) body.set("reported_part", reportedPart);
     if (estimate) body.set("estimate", estimate);
     if (photo) body.set("photo", photo);
     return body;
@@ -307,8 +298,7 @@ export default function NewClaimPage() {
     event.preventDefault();
     setError("");
     if (step < 3) return setStep(step + 1);
-    const body = buildBody();
-    void review(async () => ({ result: await claimApi.submit(body), photoFile: photo }), 3, true);
+    void review(() => claimApi.submit(buildBody()), photo, 3);
   }
 
   function handleBack() {
@@ -319,7 +309,7 @@ export default function NewClaimPage() {
 
   function runSample(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
-    void review(async () => ({ result: await claimApi.demo(demoId), photoFile: null }), step, false);
+    void review(() => claimApi.demo(demoId), null, step);
   }
 
   function startNewReview() {
@@ -332,7 +322,6 @@ export default function NewClaimPage() {
     setIncidentType("collision");
     setAmount("");
     setDescription("");
-    setReportedPart("");
     setEstimate(null);
     setPhoto(null);
     setStep(1);
@@ -345,7 +334,6 @@ export default function NewClaimPage() {
     ["Incident date", incidentDate],
     ["Incident type", INCIDENT_TYPES[incidentType]],
     ["Claimed amount", amount ? eur.format(Number(amount)) : "—"],
-    ...(incidentType === "collision" && reportedPart ? [["Damaged part", reportedPart.replaceAll("_", " ")] as [string, string]] : []),
     ["Description", description],
     ["Repair estimate", estimate ? estimate.name : "Not provided"],
     ["Damage photo", photo ? photo.name : "Not provided"],
@@ -355,11 +343,9 @@ export default function NewClaimPage() {
     <VcShell
       actions={
         <>
-          <Link href="/reviews" className={`${btnSecondarySm} mr-2 max-[520px]:hidden`}>Review queue</Link>
           <button
             type="button"
             className={btnPrimaryNav}
-            disabled={busy}
             aria-expanded={sampleOpen}
             aria-controls="sample-panel"
             onClick={() => setSampleOpen((open) => !open)}
@@ -391,12 +377,6 @@ export default function NewClaimPage() {
               <button type="submit" className={`${btnPrimary} w-full`} disabled={busy || options.demo_ids.length === 0}>
                 Run sample review
               </button>
-              <button type="button" className={`${btnSecondary} w-full`} disabled={busy}
-                onClick={() => void review(claimApi.multimodal, step, true)}>
-                Run multimodal case
-              </button>
-              <Link className={`${btnSecondarySm} min-[521px]:hidden`} href="/reviews">Review queue</Link>
-              <small className="text-vc-text2">Demo photo by <a className="underline" href="https://commons.wikimedia.org/wiki/File:Broken_car_front_bumper.jpg">Santeri Viinamäki</a>, <a className="underline" href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, cropped.</small>
             </form>
           )}
         </>
@@ -493,15 +473,6 @@ export default function NewClaimPage() {
                           </label>
                           <input id="amount" type="number" min="0" step="0.01" className={textInput} placeholder="1550.00" value={amount} onChange={(event) => setAmount(event.target.value)} required />
                         </div>
-                        {incidentType === "collision" && (
-                          <div className="col-span-full min-w-0">
-                            <label htmlFor="reported-part" className={label}>Damaged part (optional)</label>
-                            <select id="reported-part" className={selectCls} value={reportedPart} onChange={(event) => setReportedPart(event.target.value)}>
-                              <option value="">Not specified</option>
-                              {vehicleParts.map((part) => <option key={part} value={part}>{part.replaceAll("_", " ")}</option>)}
-                            </select>
-                          </div>
-                        )}
                         <div className="col-span-full min-w-0">
                           <label htmlFor="description" className={label}>What happened?</label>
                           <textarea id="description" className={textareaCls} maxLength={2000} placeholder="Briefly describe the incident." value={description} onChange={(event) => setDescription(event.target.value)} required />
@@ -581,9 +552,8 @@ export default function NewClaimPage() {
             </form>
           ) : (
             <div id="result" className="px-8 py-10 max-[640px]:px-4 max-[640px]:py-8">
-              {error && <p className={`${alertCls} mb-6`} role="alert">{error}</p>}
               {busy && <ResultSkeleton />}
-              {!busy && result && <ClaimResult result={result} photoFile={submittedPhoto} saved={saved} onNewReview={startNewReview} />}
+              {!busy && result && <ClaimResult result={result} photoFile={submittedPhoto} onNewReview={startNewReview} />}
             </div>
           )}
         </div>

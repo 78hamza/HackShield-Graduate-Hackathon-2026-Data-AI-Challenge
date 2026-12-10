@@ -4,14 +4,14 @@ This Next.js app presents results from the FastAPI backend. It does not calculat
 
 ## Local run
 
-Run `make setup` from the repository root once, then start `make backend` and `make frontend` in separate terminals. Open <http://127.0.0.1:3000>.
+Start FastAPI on port 8000 from the repository root, then run `npm ci` and `npm run dev` here. Open <http://127.0.0.1:3000>.
 
-Set `API_BASE_URL` to the backend origin if it differs from the default `http://127.0.0.1:9000`. In production, set it **when building** because Next.js compiles the `/api` rewrite into the build.
+Set `API_BASE_URL` to the backend origin if it is not `http://127.0.0.1:8000`. In production, set it **when building** because Next.js compiles the `/api` rewrite into the build.
 
 ## Integration boundary
 
 - `lib/claim-api.ts` owns API paths, request errors, and response types.
-- `app/claims/new/page.tsx` owns form state and sends the form, estimate, and optional photo as multipart data.
+- `app/page.tsx` owns form state and sends the form, estimate, and optional photo as multipart data.
 - `app/claim-result.tsx` renders the decision and evidence returned by the backend.
 - `app/photo-evidence.tsx` renders the image finding and boxes from `photo_analysis`; it does not infer damage itself.
 - `next.config.ts` proxies `/api/*` to the backend. Browser code uses relative `/api` URLs.

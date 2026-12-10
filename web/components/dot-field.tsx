@@ -318,7 +318,7 @@ export default function DotField() {
   return (
     <div data-hero-dots className="absolute inset-0 overflow-hidden opacity-50" aria-hidden="true">
       {failed ? (
-        <div className="absolute inset-0 bg-[radial-gradient(circle_at_5px_5px,var(--color-vc-accent)_2px,transparent_2px)] bg-[length:10px_10px] opacity-90 [-webkit-mask-image:linear-gradient(to_top,transparent_0%,rgba(0,0,0,0.25)_45%,#000_100%)] [mask-image:linear-gradient(to_top,transparent_0%,rgba(0,0,0,0.25)_45%,#000_100%)]" />
+        <div className="absolute inset-0 bg-[radial-gradient(circle_at_5px_5px,#fff_2px,transparent_2px)] bg-[length:10px_10px] opacity-90 [-webkit-mask-image:linear-gradient(to_top,transparent_0%,rgba(0,0,0,0.25)_45%,#000_100%)] [mask-image:linear-gradient(to_top,transparent_0%,rgba(0,0,0,0.25)_45%,#000_100%)]" />
       ) : (
         <canvas ref={canvasRef} className="absolute inset-0 block size-full" />
       )}

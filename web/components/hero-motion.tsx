@@ -53,7 +53,7 @@ export function HeroMotion() {
         clearProps: "transform,opacity,visibility,filter",
       });
     });
-
+    
 
     // Start values are inline now, so the pre-paint CSS gate can be released.
     root.removeAttribute("data-vc-motion");

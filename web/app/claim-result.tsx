@@ -1,11 +1,9 @@
 "use client";
 
-import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import type { ClaimResultData, Evidence } from "@/lib/claim-api";
 import { btnSecondary, btnSecondarySm, caption, sectionTitle } from "@/components/vc-ui";
-import { ReviewEvidence, SpecialistTimings } from "./review-evidence";
 import { PhotoEvidence } from "./photo-evidence";
 
 const verdictLabels = {
@@ -51,12 +49,10 @@ const statsDivider = "min-w-0 border-l border-vc-line py-4 pl-4 pr-4 max-[640px]
 export function ClaimResult({
   result,
   photoFile,
-  saved,
   onNewReview,
 }: {
   result: ClaimResultData;
   photoFile: File | null;
-  saved: boolean;
   onNewReview: () => void;
 }) {
   const [showOtherEvidence, setShowOtherEvidence] = useState(false);
@@ -85,7 +81,10 @@ export function ClaimResult({
 
   function renderEvidence(item: Evidence) {
     const reference = `${item.evidence_id} · ${item.source_ref}`;
-    const evidenceValue = formatEvidenceDates(item.claim);
+    const evidenceValue =
+      item.evidence_id === "ev-estimate-status" && item.claim === reason
+        ? "Missing"
+        : formatEvidenceDates(item.claim);
 
     return (
       <li
@@ -161,12 +160,6 @@ export function ClaimResult({
         )}
       </section>
 
-      <ReviewEvidence result={result} />
-      {saved && decision.route !== "automatic" && (
-        <Link className={`${btnSecondary} self-start`} href={`/reviews?claim=${encodeURIComponent(store.claim_id)}`}>
-          Open reviewer workspace
-        </Link>
-      )}
       <section id="used-evidence" aria-labelledby="evidence-title">
         <div className="flex items-baseline justify-between gap-3">
           <h3 className={sectionTitle} id="evidence-title">Evidence considered</h3>
@@ -196,7 +189,6 @@ export function ClaimResult({
       </section>
 
       <PhotoEvidence analysis={result.photo_analysis} file={photoFile} />
-      <SpecialistTimings workflow={result.workflow} />
 
       <details className="border-t border-vc-line pt-4 [&[open]_summary_svg]:rotate-90">
         <summary className="flex cursor-pointer list-none items-center gap-2 font-vc-mono text-xs leading-4 uppercase text-vc-text2 [&::-webkit-details-marker]:hidden">
