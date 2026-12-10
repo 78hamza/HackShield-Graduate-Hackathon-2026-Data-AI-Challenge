@@ -54,8 +54,8 @@ def load_detector(weights: Path):
     from ultralytics import YOLO
 
     detector = YOLO(str(weights))
-    if detector.task != "detect":
-        raise ValueError("Expected YOLO object detection weights.")
+    if detector.task not in {"detect", "segment"}:
+        raise ValueError("Expected YOLO object detection and segment weights.")
     return detector
 
 

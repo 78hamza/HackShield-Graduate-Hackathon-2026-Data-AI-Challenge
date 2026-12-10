@@ -128,15 +128,35 @@ def _plain(value: str) -> str:
 
 
 PART_ALIASES = {
-    "front_left_fender": ("aile avant gauche", "front left fender", "left front fender"),
-    "front_right_fender": ("aile avant droite", "front right fender", "right front fender"),
-    "front_left_door": ("portiere avant gauche", "porte avant gauche", "front left door", "left front door"),
-    "front_right_door": ("portiere avant droite", "porte avant droite", "front right door", "right front door"),
-    "rear_left_door": ("portiere arriere gauche", "porte arriere gauche", "rear left door", "left rear door"),
-    "rear_right_door": ("portiere arriere droite", "porte arriere droite", "rear right door", "right rear door"),
-    "front_bumper": ("pare-chocs avant", "pare choc avant", "front bumper"),
-    "rear_bumper": ("pare-chocs arriere", "pare choc arriere", "rear bumper"),
-    "windshield": ("pare-brise", "windshield", "windscreen"),
+    "front_left_fender": (
+        "aile avant gauche", "front left fender", "left front fender",
+    ),
+    "front_right_fender": (
+        "aile avant droite", "front right fender", "right front fender",
+    ),
+    "front_left_door": (
+        "portiere avant gauche", "porte avant gauche", "front left door", "left front door",
+    ),
+    "front_right_door": (
+        "portiere avant droite", "porte avant droite", "front right door", "right front door",
+    ),
+    "rear_left_door": (
+        "portiere arriere gauche", "porte arriere gauche",
+        "rear left door", "left rear door", "back left door",
+    ),
+    "rear_right_door": (
+        "portiere arriere droite", "porte arriere droite",
+        "rear right door", "right rear door", "back right door",
+    ),
+    "front_bumper": (
+        "pare-chocs avant", "pare choc avant", "front bumper",
+    ),
+    "rear_bumper": (
+        "pare-chocs arriere", "pare choc arriere", "rear bumper", "back bumper",
+    ),
+    "windshield": (
+        "pare-brise", "windshield", "windscreen", "front glass",
+    ),
 }
 
 
