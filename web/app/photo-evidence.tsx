@@ -2,6 +2,7 @@
 
 import { useEffect, useState } from "react";
 import { photoDetections, type ClaimResultData } from "@/lib/claim-api";
+import { sectionTitle } from "@/components/vc-ui";
 
 const statusMessages: Record<ClaimResultData["photo_analysis"]["status"], string> = {
   not_provided: "No photo submitted.",
@@ -31,20 +32,20 @@ export function PhotoEvidence({ analysis, file }: {
   if (analysis.status === "not_provided") return null;
 
   return (
-    <section className="photo-evidence" aria-label="Photo analysis">
-      <h2>Photo analysis</h2>
-      <p>{statusMessages[analysis.status]}</p>
+    <section className="border-t border-vc-line pt-6" aria-label="Photo analysis">
+      <h3 className={sectionTitle}>Photo analysis</h3>
+      <p className="mt-2 text-sm leading-5 text-vc-text2">{statusMessages[analysis.status]}</p>
       {analysis.status === "analyzed" && (
         <>
           {url && (
-            <div className="photo-preview">
+            <div className="relative mt-4 w-fit max-w-full border border-vc-line">
               {/* The blob URL is local to the submitted file and is revoked on unmount. */}
               {/* eslint-disable-next-line @next/next/no-img-element */}
-              <img src={url} alt="Submitted vehicle damage" />
-              <div className="photo-boxes" aria-hidden="true">
+              <img src={url} alt="Submitted vehicle damage" className="block h-auto max-w-full" />
+              <div className="pointer-events-none absolute inset-0" aria-hidden="true">
                 {detections.map((detection, index) => {
                   const [left, top, right, bottom] = detection.box_xyxy;
-                  return <span key={index} style={{
+                  return <span key={index} className="absolute flex items-start justify-start border-2 border-vc-accent font-vc-mono text-[10px] leading-[14px] text-vc-white [text-shadow:0_1px_2px_#000]" style={{
                     left: `${left * 100}%`, top: `${top * 100}%`,
                     width: `${(right - left) * 100}%`, height: `${(bottom - top) * 100}%`,
                   }}>{index + 1}</span>;
@@ -52,13 +53,13 @@ export function PhotoEvidence({ analysis, file }: {
               </div>
             </div>
           )}
-          <p>{detections.length ? `${detections.length} detection${detections.length === 1 ? "" : "s"}` : "No damage detected. This does not prove the vehicle is undamaged."}</p>
-          {detections.length > 0 && <ol className="photo-detection-list">
+          <p className="mt-2 text-sm leading-5 text-vc-text2">{detections.length ? `${detections.length} detection${detections.length === 1 ? "" : "s"}` : "No damage detected. This does not prove the vehicle is undamaged."}</p>
+          {detections.length > 0 && <ol className="mt-2 list-decimal pl-5 text-sm leading-5 text-vc-ink">
             {detections.map((detection, index) => <li key={index}>
               {detection.label} · {Math.round(detection.confidence * 100)}% model confidence
             </li>)}
           </ol>}
-          {analysis.evidence && <p>Evidence ID: <code>{analysis.evidence.evidence_id}</code></p>}
+          {analysis.evidence && <p className="mt-2 text-sm leading-5 text-vc-text2">Evidence ID: <code className="font-vc-mono text-xs">{analysis.evidence.evidence_id}</code></p>}
         </>
       )}
     </section>
