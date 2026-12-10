@@ -48,3 +48,32 @@
     opacity: 0;
   }
 }
+
+.review-page h1 { font-size: clamp(28px, 4vw, 44px); font-weight: 500; line-height: 1.1; margin-bottom: 14px; letter-spacing: -0.04em; }
+.review-page { width: min(1100px, 100%); margin-inline: auto; padding: clamp(16px, 4vw, 44px); }
+.review-nav, .review-key { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
+.review-key { margin-top: 18px; }
+.review-key label, .review-resolution label { display: grid; gap: 6px; }
+.review-key input, .review-resolution :is(input, select, textarea) { border: 1px solid var(--color-vc-line); padding: 8px; color: inherit; background: var(--color-vc-white); }
+.review-layout { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr); gap: 28px; }
+.review-task { display: grid; text-align: left; width: 100%; padding: 10px; margin-bottom: 6px; border: 1px solid var(--color-vc-line); cursor: pointer; }
+.review-task[aria-pressed="true"] { border-color: var(--color-vc-accent); }
+.review-block { margin-block: 18px; padding-block: 14px; border-top: 1px solid var(--color-vc-line); }
+.review-block summary { cursor: pointer; }
+.review-block h2, .review-page h2 { font-weight: 600; }
+.review-block p { margin-block: 6px; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.review-source { padding: 12px; border: 1px solid var(--color-vc-line); }
+.review-source small, .review-source code { display: block; }
+.review-page code, .review-source { overflow-wrap: anywhere; }
+.review-finding + .review-finding { margin-top: 18px; }
+.review-timings li { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; padding-block: 4px; }
+.review-resolution { display: grid; gap: 10px; max-width: 560px; }
+.review-resolution button { justify-self: start; }
+.evaluation-table { overflow: auto; }
+.evaluation-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.evaluation-table :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--color-vc-line); text-align: left; }
+@media (max-width: 700px) { .review-layout { grid-template-columns: 1fr; } }
+
+.review-error { border: 1px solid var(--color-vc-bad); padding: 12px; margin-block: 12px; }
+.review-page :is(input, select, textarea):focus-visible { outline: 2px solid var(--color-vc-accent); outline-offset: 2px; }

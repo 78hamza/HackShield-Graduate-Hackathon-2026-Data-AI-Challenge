@@ -1,9 +1,11 @@
 "use client";
 
+import Link from "next/link";
 import { useState } from "react";
 import { ChevronDown, ChevronRight, ChevronUp } from "lucide-react";
 import type { ClaimResultData, Evidence } from "@/lib/claim-api";
 import { btnSecondary, btnSecondarySm, caption, sectionTitle } from "@/components/vc-ui";
+import { ReviewEvidence, SpecialistTimings } from "./review-evidence";
 import { PhotoEvidence } from "./photo-evidence";
 
 const verdictLabels = {
@@ -49,10 +51,12 @@ const statsDivider = "min-w-0 border-l border-vc-line py-4 pl-4 pr-4 max-[640px]
 export function ClaimResult({
   result,
   photoFile,
+  saved,
   onNewReview,
 }: {
   result: ClaimResultData;
   photoFile: File | null;
+  saved: boolean;
   onNewReview: () => void;
 }) {
   const [showOtherEvidence, setShowOtherEvidence] = useState(false);
@@ -81,14 +85,11 @@ export function ClaimResult({
 
   function renderEvidence(item: Evidence) {
     const reference = `${item.evidence_id} · ${item.source_ref}`;
-    const evidenceValue =
-      item.evidence_id === "ev-estimate-status" && item.claim === reason
-        ? "Missing"
-        : formatEvidenceDates(item.claim);
+    const evidenceValue = formatEvidenceDates(item.claim);
 
     return (
       <li
-        className="grid scroll-mt-6 grid-cols-[150px_minmax(0,1fr)_auto] gap-4 border-b border-vc-line py-3 max-[860px]:grid-cols-[140px_minmax(0,1fr)]"
+        className="grid scroll-mt-6 grid-cols-[150px_minmax(0,1fr)_auto] gap-4 border-b border-vc-line py-3 target:bg-vc-field max-[860px]:grid-cols-[140px_minmax(0,1fr)] max-[520px]:grid-cols-1 max-[520px]:gap-1"
         id={item.evidence_id}
         key={item.evidence_id}
         title={reference}
@@ -97,10 +98,11 @@ export function ClaimResult({
         <span className="overflow-hidden text-ellipsis whitespace-nowrap font-vc-mono text-[11px] leading-5 uppercase text-vc-text2">
           {evidenceLabel(item)}
         </span>
-        <span className="min-w-0 text-sm leading-5 text-vc-ink">{evidenceValue}</span>
-        <span className="whitespace-nowrap font-vc-mono text-xs leading-5 text-vc-text3 max-[860px]:col-start-2">
-          {item.evidence_id} · {Number(item.confidence).toFixed(2)}
-        </span>
+        <div className="min-w-0 [overflow-wrap:anywhere]">
+          <p className="text-sm leading-5 text-vc-ink">{evidenceValue}</p>
+          <small className="font-vc-mono text-vc-text2">{item.source_ref}</small>
+        </div>
+        <code className="font-vc-mono text-xs leading-5 text-vc-text3 max-[860px]:col-start-2 max-[520px]:col-start-1 [overflow-wrap:anywhere]">{item.evidence_id}</code>
       </li>
     );
   }
@@ -122,6 +124,15 @@ export function ClaimResult({
           {verdictLabels[decision.decision]}
         </h2>
         <p className="max-w-[62ch] text-sm leading-[21px] text-vc-text2" role="status">{reason}</p>
+        {usedEvidence.length > 0 && (
+          <nav className="flex flex-wrap gap-2" aria-label="Decision citations">
+            {usedEvidence.map((item) => (
+              <a key={item.evidence_id} href={`#${item.evidence_id}`} className="border border-vc-line px-2 py-1 text-xs text-vc-accent">
+                {evidenceLabel(item)}
+              </a>
+            ))}
+          </nav>
+        )}
       </header>
 
       <dl className="grid grid-cols-3 border-y border-vc-line max-[640px]:grid-cols-1">
@@ -160,6 +171,12 @@ export function ClaimResult({
         )}
       </section>
 
+      <ReviewEvidence result={result} />
+      {saved && decision.route !== "automatic" && (
+        <Link className={`${btnSecondary} self-start`} href={`/reviews?claim=${encodeURIComponent(store.claim_id)}`}>
+          Open reviewer workspace
+        </Link>
+      )}
       <section id="used-evidence" aria-labelledby="evidence-title">
         <div className="flex items-baseline justify-between gap-3">
           <h3 className={sectionTitle} id="evidence-title">Evidence considered</h3>
@@ -189,6 +206,7 @@ export function ClaimResult({
       </section>
 
       <PhotoEvidence analysis={result.photo_analysis} file={photoFile} />
+      <SpecialistTimings workflow={result.workflow} />
 
       <details className="border-t border-vc-line pt-4 [&[open]_summary_svg]:rotate-90">
         <summary className="flex cursor-pointer list-none items-center gap-2 font-vc-mono text-xs leading-4 uppercase text-vc-text2 [&::-webkit-details-marker]:hidden">

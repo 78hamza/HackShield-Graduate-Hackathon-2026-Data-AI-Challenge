@@ -36,9 +36,9 @@ export function VcShell({ actions, children }: { actions: ReactNode; children: R
 
         <section
           data-vc-nav
-          className="relative mx-auto mt-4 h-[50px] w-[60%] shrink-0 bg-white/20 backdrop-blur-md"
+          className="relative z-20 mx-auto mt-4 h-[50px] w-[60%] shrink-0 bg-white/20 backdrop-blur-md max-[860px]:w-[calc(100%-2rem)]"
         >
-          <header className="flex h-full items-center justify-between gap-4 px-6">
+          <header className="flex h-full items-center justify-between gap-4 px-6 max-[520px]:gap-2 max-[520px]:px-2">
             <Link
               href="/"
               aria-label="VeriClaim home"
