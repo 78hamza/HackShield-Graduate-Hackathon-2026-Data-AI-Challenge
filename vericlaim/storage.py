@@ -3,6 +3,7 @@
 import json
 import os
 import sqlite3
+from collections import Counter, defaultdict
 from contextlib import closing
 from datetime import datetime, timezone
 from math import ceil
@@ -126,12 +127,18 @@ def run_metrics() -> dict:
     with closing(_connect()) as connection, connection:
         rows = connection.execute("SELECT state, trace_json FROM runs").fetchall()
         pending = connection.execute("SELECT COUNT(*) FROM reviews WHERE status = 'pending'").fetchone()[0]
-    durations = sorted(json.loads(row["trace_json"])["total_ms"] for row in rows)
-    failures: dict[str, int] = {}
-    for row in rows:
-        for stage in json.loads(row["trace_json"])["stages"]:
-            if stage["status"] in {"failed", "extraction_failed", "unavailable", "rejected", "invalid_image"}:
-                failures[stage["name"]] = failures.get(stage["name"], 0) + 1
+    traces = [json.loads(row["trace_json"]) for row in rows]
+    durations = sorted(trace["total_ms"] for trace in traces)
+    failures: Counter[str] = Counter()
+    stage_durations: dict[str, list[float]] = defaultdict(list)
+    stage_statuses: dict[str, Counter[str]] = defaultdict(Counter)
+    for trace in traces:
+        for stage in trace["stages"]:
+            name, status = stage["name"], stage["status"]
+            stage_durations[name].append(stage["duration_ms"])
+            stage_statuses[name][status] += 1
+            if status in {"failed", "extraction_failed", "ocr_unavailable", "low_quality", "unavailable", "rejected", "invalid_image"}:
+                failures[name] += 1
     return {
         "runs": len(rows),
         "completed": sum(row["state"] == "completed" for row in rows),
@@ -140,5 +147,13 @@ def run_metrics() -> dict:
         "pending_reviews": pending,
         "average_ms": round(sum(durations) / len(durations), 2) if durations else None,
         "p95_ms": durations[max(0, ceil(len(durations) * 0.95) - 1)] if durations else None,
-        "stage_failures": failures,
+        "stage_failures": dict(failures),
+        "stage_timings": {
+            name: {
+                "observations": len(samples),
+                "p95_ms": sorted(samples)[ceil(len(samples) * 0.95) - 1],
+                "statuses": dict(stage_statuses[name]),
+            }
+            for name, samples in stage_durations.items()
+        },
     }

@@ -6,7 +6,7 @@ from threading import Lock
 from typing import Literal
 
 from PIL import Image, ImageOps
-from pydantic import BaseModel, Field, ValidationError, model_validator
+from pydantic import BaseModel, Field, ValidationError, computed_field, model_validator
 
 from .claims import Evidence, normalize_repair_parts
 
@@ -14,6 +14,9 @@ MAX_PHOTO_BYTES = 5 * 1024 * 1024
 MAX_PHOTO_PIXELS = 20_000_000
 DETECTION_THRESHOLD = 0.25
 MAX_DETECTIONS = 20
+PART_CONFIDENCE_THRESHOLD = 0.5
+PART_COVERAGE_THRESHOLD = 0.5
+PART_OVERLAP_MARGIN = 0.1
 predict_lock = Lock()
 
 
@@ -32,10 +35,49 @@ class Detection(BaseModel):
         return self
 
 
+def localized_part(detection: dict) -> str | None:
+    """Use the same confidence and label rules for claim audit and evaluation."""
+    confidence = detection.get("confidence")
+    part_confidence = detection.get("part_confidence")
+    if not isinstance(confidence, (float, int)) or confidence < PART_CONFIDENCE_THRESHOLD:
+        return None
+    if part_confidence is not None and (
+        not isinstance(part_confidence, (float, int)) or part_confidence < PART_CONFIDENCE_THRESHOLD
+    ):
+        return None
+    labels = normalize_repair_parts(str(detection.get("part") or detection.get("label") or ""))
+    return labels[0] if len(labels) == 1 else None
+
+
+class PartLocalization(BaseModel):
+    status: Literal["not_assessed", "no_detections", "unlocated", "partial", "located"]
+    total_detections: int = 0
+    located_detections: int = 0
+    parts: list[str] = Field(default_factory=list)
+
+
 class PhotoAnalysis(BaseModel):
     status: Literal["not_provided", "disabled", "invalid_image", "unavailable", "rejected", "analyzed"]
     evidence: Evidence | None = None
     part_status: Literal["not_configured", "unavailable", "rejected", "analyzed"] = "not_configured"
+
+    @computed_field
+    @property
+    def part_localization(self) -> PartLocalization:
+        if self.status != "analyzed" or self.evidence is None:
+            return PartLocalization(status="not_assessed")
+        detections = self.evidence.attributes.get("detections", [])
+        located = [part for item in detections if isinstance(item, dict) and (part := localized_part(item))]
+        if not detections:
+            status = "no_detections"
+        elif not located:
+            status = "unlocated"
+        else:
+            status = "located" if len(located) == len(detections) else "partial"
+        return PartLocalization(
+            status=status, total_detections=len(detections),
+            located_detections=len(located), parts=list(dict.fromkeys(located)),
+        )
 
 
 def prepare_photo(content: bytes) -> Image.Image:
@@ -55,7 +97,7 @@ def load_detector(weights: Path):
 
     detector = YOLO(str(weights))
     if detector.task not in {"detect", "segment"}:
-        raise ValueError("Expected YOLO object detection and segment weights.")
+        raise ValueError("Expected YOLO detection or segmentation weights.")
     return detector
 
 
@@ -86,19 +128,28 @@ def _damage_coverage(damage: Detection, part: Detection) -> float:
 
 
 def attach_vehicle_parts(damages: list[Detection], parts: list[Detection]) -> list[Detection]:
+    eligible_parts = [
+        (part, names[0]) for part in parts
+        if part.confidence >= PART_CONFIDENCE_THRESHOLD
+        if len(names := normalize_repair_parts(part.label)) == 1
+    ]
     located = []
     for damage in damages:
-        candidates = [
-            (part, normalized[0], _damage_coverage(damage, part))
-            for part in parts
-            if part.confidence >= 0.5
-            if (normalized := normalize_repair_parts(part.label))
-        ]
-        match = max(candidates, key=lambda item: item[2], default=None)
-        located.append(
-            damage.model_copy(update={"part": match[1], "part_confidence": match[0].confidence})
-            if match is not None and match[2] >= 0.5 else damage
-        )
+        best_by_name: dict[str, tuple[float, float]] = {}
+        for part, name in eligible_parts:
+            coverage = _damage_coverage(damage, part)
+            if coverage >= PART_COVERAGE_THRESHOLD:
+                best_by_name[name] = max(best_by_name.get(name, (0, 0)), (coverage, part.confidence))
+        candidates = sorted(best_by_name.items(), key=lambda item: item[1], reverse=True)
+        if not candidates:
+            located.append(damage)
+            continue
+        name, (coverage, confidence) = candidates[0]
+        # Duplicate boxes for the same part agree. Different parts with similar overlap do not.
+        if len(candidates) > 1 and coverage - candidates[1][1][0] < PART_OVERLAP_MARGIN:
+            located.append(damage)
+        else:
+            located.append(damage.model_copy(update={"part": name, "part_confidence": confidence}))
     return located
 
 

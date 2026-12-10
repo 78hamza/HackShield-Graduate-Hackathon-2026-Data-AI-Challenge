@@ -9,7 +9,7 @@ from fastapi.responses import FileResponse, Response
 from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .auth import require_review_access
-from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, extract_evidence
+from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, Decision, ExtractedEvidence, extract_evidence
 from .policies import DATA, SYNTHETIC, load_clauses, load_policies
 from .rag import PolicySupport
 from .storage import get_run, get_source, list_reviews, resolve_review, run_metrics, save_run
@@ -29,6 +29,45 @@ class ClaimResult(Analysis):
     policy_support: PolicySupport
     photo_analysis: PhotoAnalysis
     workflow: WorkflowTrace
+
+
+ReviewOutcome = Literal["covered", "not_covered", "request_more_evidence"]
+
+
+class SavedClaim(BaseModel):
+    claim_id: str
+    state: Literal["completed", "needs_human_review", "failed"]
+    result: ClaimResult | None
+    workflow: WorkflowTrace
+    created_at: str
+
+
+class ReviewTask(BaseModel):
+    claim_id: str
+    status: Literal["pending", "resolved"]
+    reviewer: str | None
+    outcome: ReviewOutcome | None
+    note: str | None
+    updated_at: str
+    decision: Decision | None
+
+
+class StageMetrics(BaseModel):
+    observations: int
+    p95_ms: float
+    statuses: dict[str, int]
+
+
+class RunMetrics(BaseModel):
+    runs: int
+    completed: int
+    needs_human_review: int
+    failed: int
+    pending_reviews: int
+    average_ms: float | None
+    p95_ms: float | None
+    stage_failures: dict[str, int]
+    stage_timings: dict[str, StageMetrics]
 
 
 ClaimInput = tuple[Claim, tuple[str, bytes] | None]
@@ -133,7 +172,7 @@ def submit(inputs: Annotated[ClaimInput, Depends(upload_input)], photo: UploadFi
     return analyze(*inputs, photo=attachment, persist=True)
 
 
-@app.get("/api/claims/{claim_id}", dependencies=[Depends(require_review_access)])
+@app.get("/api/claims/{claim_id}", response_model=SavedClaim, dependencies=[Depends(require_review_access)])
 def saved_claim(claim_id: str) -> dict:
     record = get_run(claim_id)
     if record is None:
@@ -154,14 +193,14 @@ def saved_source(claim_id: str, kind: Literal["estimate", "photo"]) -> Response:
     })
 
 
-@app.get("/api/reviews", dependencies=[Depends(require_review_access)])
+@app.get("/api/reviews", response_model=list[ReviewTask], dependencies=[Depends(require_review_access)])
 def reviews() -> list[dict]:
     return list_reviews()
 
 
 class ReviewResolution(BaseModel):
     reviewer: str = Field(min_length=1, max_length=100)
-    outcome: Literal["covered", "not_covered", "request_more_evidence"]
+    outcome: ReviewOutcome
     note: str = Field(min_length=1, max_length=2000)
 
     @field_validator("reviewer", "note", mode="before")
@@ -170,7 +209,7 @@ class ReviewResolution(BaseModel):
         return value.strip() if isinstance(value, str) else value
 
 
-@app.post("/api/reviews/{claim_id}/resolve", dependencies=[Depends(require_review_access)])
+@app.post("/api/reviews/{claim_id}/resolve", response_model=ReviewTask, dependencies=[Depends(require_review_access)])
 def resolve(claim_id: str, resolution: ReviewResolution) -> dict:
     record = resolve_review(claim_id, resolution.reviewer, resolution.outcome, resolution.note)
     if record is None:
@@ -178,7 +217,7 @@ def resolve(claim_id: str, resolution: ReviewResolution) -> dict:
     return record
 
 
-@app.get("/api/metrics", dependencies=[Depends(require_review_access)])
+@app.get("/api/metrics", response_model=RunMetrics, dependencies=[Depends(require_review_access)])
 def metrics() -> dict:
     return run_metrics()
 

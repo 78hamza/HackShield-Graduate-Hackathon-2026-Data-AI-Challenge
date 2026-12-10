@@ -6,8 +6,8 @@ from pathlib import Path
 
 from pydantic import BaseModel, Field
 
-from vericlaim.claims import VehiclePart, normalize_repair_parts
-from vericlaim.vision import Detection, analyze_photo
+from vericlaim.claims import VehiclePart
+from vericlaim.vision import PART_CONFIDENCE_THRESHOLD, Detection, analyze_photo, localized_part
 
 
 class Annotation(BaseModel):
@@ -58,15 +58,15 @@ def main() -> None:
         remaining = set(range(len(case.annotations)))
         hits = located = unlocated = 0
         for item in candidates:
-            if item.confidence < 0.5 or (item.part_confidence is not None and item.part_confidence < 0.5):
+            if item.confidence < PART_CONFIDENCE_THRESHOLD:
                 continue
-            parts = normalize_repair_parts(item.part or item.label)
-            if not parts:
+            part = localized_part(item.model_dump())
+            if part is None:
                 unlocated += 1
                 continue
             located += 1
             matching = [(iou(item.box_xyxy, case.annotations[index].box_xyxy), index)
-                        for index in remaining if case.annotations[index].part in parts]
+                        for index in remaining if case.annotations[index].part == part]
             overlap, index = max(matching, default=(0, -1))
             if overlap >= 0.5:
                 hits += 1

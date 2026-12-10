@@ -3,7 +3,8 @@
 from datetime import date
 from decimal import Decimal
 
-from .claims import Consistency, ConsistencyFinding, Estimate, ExtractedEvidence, FraudRisk, normalize_repair_parts
+from .claims import Consistency, ConsistencyFinding, Estimate, ExtractedEvidence, FraudRisk
+from .vision import localized_part
 
 
 def assess(extracted: ExtractedEvidence) -> tuple[FraudRisk, Consistency]:
@@ -48,16 +49,8 @@ def assess(extracted: ExtractedEvidence) -> tuple[FraudRisk, Consistency]:
         if photo_evidence is not None and estimate.repair_parts:
             detections = photo_evidence.attributes.get("detections", [])
             photo_parts = {
-                part
-                for detection in detections
-                if isinstance(detection, dict)
-                if isinstance(detection.get("confidence"), (int, float)) and detection["confidence"] >= 0.5
-                if detection.get("part_confidence") is None or (
-                    isinstance(detection["part_confidence"], (int, float)) and detection["part_confidence"] >= 0.5
-                )
-                for part in normalize_repair_parts(
-                    str(detection.get("part") or detection.get("label") or "")
-                )
+                part for detection in detections
+                if isinstance(detection, dict) and (part := localized_part(detection))
             }
             if photo_parts and photo_parts.isdisjoint(estimate.repair_parts):
                 message = "The photo and repair estimate identify different vehicle parts. A reviewer must compare the sources."
