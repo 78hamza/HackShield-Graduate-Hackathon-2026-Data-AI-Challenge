@@ -35,13 +35,12 @@ Lancer le backend et le frontend dans deux terminaux depuis la racine du depot :
 
 ```bash
 uv sync
-uv run uvicorn vericlaim.main:app --reload --port 8000
+make backend
 ```
 
 ```bash
-cd web
-npm ci
-npm run dev
+npm --prefix web ci
+make frontend
 ```
 
 Ouvrir http://127.0.0.1:3000. Le frontend permet de soumettre un formulaire,

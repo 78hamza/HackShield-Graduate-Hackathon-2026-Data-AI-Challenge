@@ -10,7 +10,7 @@ EXTRAS ?=
 
 UV_RUN = $(UV) run --no-sync $(if $(wildcard $(ENV_FILE)),--env-file "$(ENV_FILE)")
 
-.PHONY: help setup backend frontend build test evaluate evaluate-vision
+.PHONY: help setup backend frontend build test check-ocr evaluate evaluate-vision
 
 help:
 	@printf '%s\n' \
@@ -20,6 +20,7 @@ help:
 	  'make frontend                        Run Next.js on port $(WEB_PORT)' \
 	  'make build                           Build Next.js for production' \
 	  'make test                            Run backend tests without vision tests' \
+	  'make check-ocr                       Read the demo scan with the backend environment' \
 	  'make evaluate                        Regenerate the evaluation scorecard' \
 	  'make evaluate-vision MANIFEST=path    Benchmark part localization on the vision machine'
 
@@ -38,6 +39,9 @@ build:
 
 test:
 	$(UV_RUN) python -m pytest -q --ignore=tests/test_vision.py --ignore=tests/test_photo_audit.py
+
+check-ocr:
+	$(UV_RUN) python -c 'from pathlib import Path; from vericlaim.claims import read_estimate; scan = Path("web/public/demo/repair-estimate.pdf"); print(read_estimate(scan.read_bytes(), scan.name).model_dump_json(indent=2))'
 
 evaluate:
 	$(UV_RUN) python -m scripts.evaluate_scorecard
