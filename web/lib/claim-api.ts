@@ -40,6 +40,13 @@ export type ClaimResultData = {
   photo_analysis: {
     status: "not_provided" | "disabled" | "invalid_image" | "unavailable" | "rejected" | "analyzed";
     evidence: Evidence | null;
+    part_status?: "not_configured" | "unavailable" | "rejected" | "analyzed";
+    part_localization?: {
+      status: "not_assessed" | "no_detections" | "unlocated" | "partial" | "located";
+      total_detections: number;
+      located_detections: number;
+      parts: string[];
+    };
   };
 };
 
@@ -68,6 +75,24 @@ export const claimApi = {
   options: () => request<ClaimOptions>("options"),
   demo: (claimId: string) => request<ClaimResultData>(`demo/${encodeURIComponent(claimId)}`),
   submit: (body: FormData) => request<ClaimResultData>("claims", { method: "POST", body }),
+  multimodal: async () => {
+    const [estimate, image] = await Promise.all([
+      fetch("/demo/repair-estimate.pdf"), fetch("/demo/damage.jpg"),
+    ]);
+    if (!estimate.ok || !image.ok) throw new Error("The sample attachments could not be loaded.");
+    const photoFile = new File([await image.blob()], "damage.jpg", { type: "image/jpeg" });
+    const body = new FormData();
+    body.set("policy_id", "POL-SYN-AUTO-001");
+    body.set("incident_date", "2026-09-18");
+    body.set("incident_type", "collision");
+    body.set("description", "The front bumper was damaged in a low-speed collision.");
+    body.set("reported_part", "front_bumper");
+    body.set("estimated_amount_eur", "1850.00");
+    body.set("estimate", await estimate.blob(), "repair-estimate.pdf");
+    body.set("photo", photoFile);
+    const result = await request<ClaimResultData>("claims", { method: "POST", body });
+    return { result, photoFile };
+  },
 };
 
 export function photoDetections(evidence: Evidence | null): Detection[] {
@@ -105,6 +130,7 @@ type SavedRun = { result: ClaimResultData | null; workflow: Workflow };
 type RunMetrics = {
   runs: number; pending_reviews: number; failed: number; p95_ms: number | null;
   stage_failures: Record<string, number>;
+  stage_timings?: Record<string, { observations: number; p95_ms: number; statuses: Record<string, number> }>;
 };
 
 export const vehicleParts = [

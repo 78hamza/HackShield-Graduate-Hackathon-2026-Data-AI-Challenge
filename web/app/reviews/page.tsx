@@ -2,7 +2,8 @@
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
-import { Button } from "@/components/ui/button";
+import { VcShell } from "@/components/vc-shell";
+import { btnPrimary, btnPrimaryNavLink, btnSecondarySm } from "@/components/vc-ui";
 import { reviewApi, type Resolution, type ReviewTask } from "@/lib/claim-api";
 import { PhotoEvidence } from "../photo-evidence";
 import { ReviewEvidence, SpecialistTimings } from "../review-evidence";
@@ -85,65 +86,83 @@ export default function Reviews() {
   }
 
   return (
-    <main className="review-page">
-      <nav className="review-nav"><Link href="/">Claim intake</Link><Link href="/evaluation">Evaluation</Link></nav>
-      <h1>Review queue</h1>
-      <form className="review-key" onSubmit={refresh}>
-        <label>Review access key<input type="password" value={key} onChange={(event) => {
-          setKey(event.target.value);
-          setTasks(null);
-          setTask(null);
-          setRun(null);
-          setMetrics(null);
-          setPhoto(null);
-        }} required disabled={busy} /></label>
-        <Button disabled={busy}>{tasks ? "Refresh queue" : "Open queue"}</Button>
-      </form>
-      {busy && <p role="status">Loading…</p>}
-      {error && <p role="alert" className="error">{error}</p>}
-      {message && <p role="status">{message}</p>}
-      {metrics && <p className="review-block">{metrics.pending_reviews} pending · {metrics.runs} saved runs · {metrics.failed} failed · p95 {metrics.p95_ms === null ? "unavailable" : `${metrics.p95_ms} ms`}</p>}
-      {tasks && (
-        <div className="review-layout">
-          <section aria-label="Review tasks">
-            {tasks.length === 0 && <p>No saved review tasks.</p>}
-            {tasks.map((item) => <button key={item.claim_id} type="button" className="review-task" aria-pressed={item.claim_id === task?.claim_id} disabled={busy} onClick={() => void act(() => open(item))}>
-              <strong>{item.status === "resolved" ? "Resolved" : item.decision?.route === "fraud_review" ? "Fraud review" : "Human review"}</strong>
-              <code>{item.claim_id}</code>
-            </button>)}
-          </section>
-          {task && run && (
-            <article>
-              <h2>Claim <code>{task.claim_id}</code></h2>
-              {run.result && <>
-                <p>{run.result.decision.explanation}</p>
-                <ReviewEvidence result={run.result} />
-                <div className="review-nav">
-                  <Button type="button" variant="outline" disabled={busy} onClick={() => loadSource("estimate", task)}>Download original estimate</Button>
-                  {run.result.photo_analysis.status !== "not_provided" && <Button type="button" variant="outline" disabled={busy} onClick={() => loadSource("photo", task)}>Open original photo</Button>}
-                </div>
-                <PhotoEvidence analysis={run.result.photo_analysis} file={photo} />
-                <details className="review-block">
-                  <summary>Cited evidence</summary>
-                  {run.result.evidence_store.evidences.filter((item) => run.result?.decision.citations.includes(item.evidence_id)).map((item) => <p key={item.evidence_id}><code>{item.evidence_id}</code> · {item.claim}<br /><small>{item.source_ref}</small></p>)}
-                </details>
-              </>}
-              <SpecialistTimings workflow={run.workflow} />
-              {task.status === "pending" ? (
-                <form key={task.claim_id} className="review-resolution review-block" onSubmit={(event) => resolve(event, task)}>
-                  <h2>Record reviewer outcome</h2>
-                  <label>Reviewer name<input name="reviewer" maxLength={100} required /></label>
-                  <label>Outcome<select name="outcome" defaultValue="request_more_evidence">
-                    {Object.entries(outcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                  </select></label>
-                  <label>Reason<textarea name="note" rows={4} maxLength={2000} required /></label>
-                  <Button disabled={busy}>Save outcome</Button>
-                </form>
-              ) : <section className="review-block"><h2>{task.outcome ? outcomes[task.outcome] : "Resolved"}</h2><p>{task.note}</p><small>Recorded by {task.reviewer}</small></section>}
-            </article>
-          )}
-        </div>
-      )}
-    </main>
+    <VcShell actions={<nav aria-label="Workspace" className="flex gap-2">
+      <Link href="/evaluation" className={btnSecondarySm}>Evaluation</Link>
+      <Link href="/claims/new" className={`${btnPrimaryNavLink} max-[520px]:hidden`}>New claim</Link>
+    </nav>}>
+      <div className="review-page">
+        <h1>Review queue</h1>
+        <form className="review-key" onSubmit={refresh}>
+          <label>Review access key<input type="password" value={key} onChange={(event) => {
+            setKey(event.target.value);
+            setTasks(null);
+            setTask(null);
+            setRun(null);
+            setMetrics(null);
+            setPhoto(null);
+          }} required disabled={busy} /></label>
+          <button className={btnPrimary} disabled={busy}>{tasks ? "Refresh queue" : "Open queue"}</button>
+        </form>
+        {busy && <p role="status">Loading…</p>}
+        {error && <p role="alert" className="review-error">{error}</p>}
+        {message && <p role="status">{message}</p>}
+        {metrics && <p className="review-block">{metrics.pending_reviews} pending · {metrics.runs} saved runs · {metrics.failed} failed · p95 {metrics.p95_ms === null ? "unavailable" : `${metrics.p95_ms} ms`}</p>}
+        {metrics?.stage_timings && Object.keys(metrics.stage_timings).length > 0 && (
+          <details className="review-block">
+            <summary>Live stage metrics</summary>
+            <ul className="review-timings">
+              {Object.entries(metrics.stage_timings).map(([stage, row]) => (
+                <li key={stage}>
+                  <span>{stage.replaceAll("_", " ")}</span>
+                  <span>{Object.entries(row.statuses).map(([status, count]) => `${status.replaceAll("_", " ")} ${count}`).join(" · ")}</span>
+                  <code>{row.p95_ms} ms p95</code>
+                </li>
+              ))}
+            </ul>
+          </details>
+        )}
+        {tasks && (
+          <div className="review-layout">
+            <section aria-label="Review tasks">
+              {tasks.length === 0 && <p>No saved review tasks.</p>}
+              {tasks.map((item) => <button key={item.claim_id} type="button" className="review-task" aria-pressed={item.claim_id === task?.claim_id} disabled={busy} onClick={() => void act(() => open(item))}>
+                <strong>{item.status === "resolved" ? "Resolved" : item.decision?.route === "fraud_review" ? "Fraud review" : "Human review"}</strong>
+                <code>{item.claim_id}</code>
+              </button>)}
+            </section>
+            {task && run && (
+              <article>
+                <h2>Claim <code>{task.claim_id}</code></h2>
+                {run.result && <>
+                  <p>{run.result.decision.explanation}</p>
+                  <ReviewEvidence result={run.result} />
+                  <div className="review-nav">
+                    <button type="button" className={btnSecondarySm} disabled={busy} onClick={() => loadSource("estimate", task)}>Download original estimate</button>
+                    {run.result.photo_analysis.status !== "not_provided" && <button type="button" className={btnSecondarySm} disabled={busy} onClick={() => loadSource("photo", task)}>Open original photo</button>}
+                  </div>
+                  <PhotoEvidence analysis={run.result.photo_analysis} file={photo} />
+                  <details className="review-block">
+                    <summary>Cited evidence</summary>
+                    {run.result.evidence_store.evidences.filter((item) => run.result?.decision.citations.includes(item.evidence_id)).map((item) => <p key={item.evidence_id}><code>{item.evidence_id}</code> · {item.claim}<br /><small>{item.source_ref}</small></p>)}
+                  </details>
+                </>}
+                <SpecialistTimings workflow={run.workflow} />
+                {task.status === "pending" ? (
+                  <form key={task.claim_id} className="review-resolution review-block" onSubmit={(event) => resolve(event, task)}>
+                    <h2>Record reviewer outcome</h2>
+                    <label>Reviewer name<input name="reviewer" maxLength={100} required /></label>
+                    <label>Outcome<select name="outcome" defaultValue="request_more_evidence">
+                      {Object.entries(outcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
+                    </select></label>
+                    <label>Reason<textarea name="note" rows={4} maxLength={2000} required /></label>
+                    <button className={btnPrimary} disabled={busy}>Save outcome</button>
+                  </form>
+                ) : <section className="review-block"><h2>{task.outcome ? outcomes[task.outcome] : "Resolved"}</h2><p>{task.note}</p><small>Recorded by {task.reviewer}</small></section>}
+              </article>
+            )}
+          </div>
+        )}
+      </div>
+    </VcShell>
   );
 }
