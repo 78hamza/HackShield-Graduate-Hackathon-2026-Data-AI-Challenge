@@ -30,5 +30,13 @@
     "effective_to": "2026-12-31",
     "coverage": ["third_party_liability"],
     "deductible_eur": 0
+  },
+  {
+    "policy_id": "POL-SYN-AUTO-005",
+    "product": "auto-premium",
+    "effective_from": "2026-01-01",
+    "effective_to": "2026-12-31",
+    "coverage": ["collision_damage"],
+    "deductible_eur": 300
   }
 ]

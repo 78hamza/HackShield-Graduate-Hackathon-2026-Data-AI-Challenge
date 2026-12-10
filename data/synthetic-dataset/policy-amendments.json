@@ -1,0 +1,11 @@
+[
+  {
+    "policy_id": "POL-SYN-AUTO-005",
+    "version_id": "2026-july-amendment",
+    "effective_from": "2026-07-01",
+    "effective_to": "2026-12-31",
+    "clause_id": "A-01",
+    "amends": "C-05",
+    "deductible_eur": 700
+  }
+]

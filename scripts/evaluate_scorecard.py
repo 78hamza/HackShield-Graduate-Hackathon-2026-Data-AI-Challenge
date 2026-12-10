@@ -16,6 +16,7 @@ from httpx import ASGITransport, AsyncClient
 
 from vericlaim.main import app
 from vericlaim.ocr import OCRUnavailableError
+from vericlaim.vision import Detection
 
 ROOT = Path(__file__).resolve().parents[1]
 DEMO = ROOT / "web/public/demo"
@@ -28,6 +29,8 @@ SUPPORT = {
     "missing": {"ev-estimate-status", "ev-policy-c-03"},
     "fraud": {"ev-form-amount", "ev-estimate", "ev-policy-c-01", "ev-policy-c-04"},
     "part": {"ev-estimate", "ev-policy-c-03"},
+    "photo_part": {"ev-estimate", "ev-photo-observation", "ev-policy-c-03"},
+    "amended": {"ev-estimate", "ev-policy-c-01", "ev-policy-c-05", "ev-policy-a-01"},
 }
 
 
@@ -66,6 +69,25 @@ async def evaluate_case(client: AsyncClient, case: dict, temporary: Path) -> dic
             }))
         if scenario == "corrupt_photo":
             files["photo"] = ("corrupt.jpg", b"not an image")
+        if scenario in {"vision_exception", "multimodal_conflict"}:
+            files["photo"] = ("damage.jpg", (DEMO / "damage.jpg").read_bytes())
+            damage_weights = temporary / "synthetic-damage.pt"
+            damage_weights.touch()
+            stack.enter_context(patch.dict(os.environ, {"YOLO_WEIGHTS": str(damage_weights)}))
+        if scenario == "vision_exception":
+            stack.enter_context(patch("vericlaim.vision.predict_detections", side_effect=AttributeError("Simulated model failure")))
+        if scenario == "multimodal_conflict":
+            part_weights = temporary / "synthetic-parts.pt"
+            part_weights.touch()
+            stack.enter_context(patch.dict(os.environ, {"YOLO_PART_WEIGHTS": str(part_weights)}))
+            files["estimate"] = ("scan.pdf", (DEMO / "repair-estimate.pdf").read_bytes())
+            stack.enter_context(patch("vericlaim.ocr.ocr_pdf_pages", return_value=[
+                "Estimate date: 2026-09-19\nRepairs: rear bumper\nTotal: 1850.00 EUR",
+            ]))
+            stack.enter_context(patch("vericlaim.vision.predict_detections", side_effect=[
+                [Detection(label="dent", confidence=.9, box_xyxy=(.2, .5, .3, .6))],
+                [Detection(label="front_bumper", confidence=.9, box_xyxy=(.1, .4, .4, .7))],
+            ]))
         started = perf_counter()
         response = await client.post("/api/claims", data=form, files=files)
         latency = (perf_counter() - started) * 1000
@@ -84,6 +106,21 @@ async def evaluate_case(client: AsyncClient, case: dict, temporary: Path) -> dic
     )
     stages = result["workflow"]["stages"]
     observed = {stage["name"]: stage["status"] for stage in stages}
+    policy_result = None
+    if expected := case.get("policy_check"):
+        clause_ids = {item["attributes"]["clause_id"] for item in evidence.values() if "clause_id" in item["attributes"]}
+        cited_clauses = set(decision["policy_clauses"])
+        required = set(expected["required"])
+        forbidden = set(expected["forbidden"])
+        terms = evidence["ev-policy-terms"]["attributes"]
+        policy_result = {
+            "version": terms["version_id"], "version_correct": terms["version_id"] == expected["version"],
+            "payout": decision["eligible_amount_eur"],
+            "payout_correct": Decimal(decision["eligible_amount_eur"] or "0") == Decimal(expected["payout"]),
+            "retrieved": sorted(clause_ids), "required_found": len(required & clause_ids),
+            "required_total": len(required), "out_of_scope_found": len(forbidden & clause_ids),
+            "citations_correct": required <= cited_clauses and not (forbidden & cited_clauses),
+        }
     return {
         "id": case["id"], "scenario": case["description"],
         "decision": decision["decision"], "route": decision["route"], "expected_route": case["expected"][1],
@@ -97,6 +134,7 @@ async def evaluate_case(client: AsyncClient, case: dict, temporary: Path) -> dic
         "latency_ms": round(latency, 2), "degraded": scenario,
         "expected_stages_observed": all(observed.get(name) == state for name, state in case.get("stages", {}).items()),
         "stages": stages,
+        "policy_check": policy_result,
     }
 
 
@@ -106,7 +144,7 @@ async def main() -> None:
         temporary = Path(folder)
         with patch.dict(os.environ, {
             "VERICLAIM_DB_PATH": str(temporary / "scorecard.sqlite3"),
-            "LLM_MODEL": "", "YOLO_WEIGHTS": "",
+            "LLM_MODEL": "", "YOLO_WEIGHTS": "", "YOLO_PART_WEIGHTS": "",
         }):
             async with AsyncClient(transport=ASGITransport(app=app), base_url="http://test") as client:
                 rows = [await evaluate_case(client, case, temporary) for case in cases]
@@ -114,6 +152,7 @@ async def main() -> None:
     for row in rows:
         for stage in row["stages"]:
             stage_times[stage["name"]].append(stage["duration_ms"])
+    policy_checks = [row["policy_check"] for row in rows if row["policy_check"] is not None]
     metrics = {
         "decision_correct": sum(row["decision_correct"] for row in rows),
         "route_correct": sum(row["route_correct"] for row in rows),
@@ -128,11 +167,29 @@ async def main() -> None:
         "fraud_negatives": sum(not row["fraud_expected"] for row in rows),
         "p95_ms": p95([row["latency_ms"] for row in rows]),
         "stage_p95_ms": {name: p95(values) for name, values in stage_times.items()},
+        "policy_cases": len(policy_checks),
+        "policy_versions_correct": sum(row["version_correct"] for row in policy_checks),
+        "policy_payouts_correct": sum(row["payout_correct"] for row in policy_checks),
+        "policy_citations_correct": sum(row["citations_correct"] for row in policy_checks),
+        "policy_required_found": sum(row["required_found"] for row in policy_checks),
+        "policy_required_total": sum(row["required_total"] for row in policy_checks),
+        "policy_out_of_scope": sum(row["out_of_scope_found"] for row in policy_checks),
     }
     REPORT.write_text(json.dumps({"metrics": metrics, "cases": rows}, indent=2) + "\n")
     print(json.dumps(metrics, indent=2))
     if not all(row["expected_stages_observed"] for row in rows):
         raise SystemExit("One or more degradation scenarios behaved differently than documented.")
+    if not all(
+        row["decision_correct"] and row["route_correct"] and row["support_complete"]
+        for row in rows if row["degraded"] in {"vision_exception", "multimodal_conflict"}
+    ):
+        raise SystemExit("A vision recovery or cross-source routing check failed.")
+    if not all(
+        row["version_correct"] and row["payout_correct"] and row["citations_correct"]
+        and row["required_found"] == row["required_total"] and not row["out_of_scope_found"]
+        for row in policy_checks
+    ):
+        raise SystemExit("One or more policy version benchmark checks failed.")
 
 
 if __name__ == "__main__":

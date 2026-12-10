@@ -29,6 +29,16 @@ export default function Evaluation() {
           <p>These are synthetic labels. Citation support uses an explicit case rubric. The outage cases exercise fallback behavior. OCR accuracy and YOLO part accuracy require separate measurements.</p>
         </section>
         <section className="review-block">
+          <h2>Policy version and amendment checks</h2>
+          <ul>
+            <li>Correct versions · {metrics.policy_versions_correct} / {metrics.policy_cases}</li>
+            <li>Correct payouts · {metrics.policy_payouts_correct} / {metrics.policy_cases}</li>
+            <li>Required clauses retrieved · {metrics.policy_required_found} / {metrics.policy_required_total}</li>
+            <li>Cases with the right clause citations · {metrics.policy_citations_correct} / {metrics.policy_cases}</li>
+            <li>Out-of-scope amendments retrieved · {metrics.policy_out_of_scope}</li>
+          </ul>
+        </section>
+        <section className="review-block">
           <h2>Case results</h2>
           <div className="evaluation-table"><table>
             <thead><tr><th scope="col">Case</th><th scope="col">Scenario</th><th scope="col">Decision</th><th scope="col">Route</th><th scope="col">Latency</th></tr></thead>

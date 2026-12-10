@@ -30,5 +30,19 @@
     "estimated_amount_eur": 3100,
     "attachments": ["../sample-claim/repair-estimate.txt"],
     "reported_by": "policyholder"
+  },
+  {
+    "claim_id": "CLM-POLICY-BEFORE",
+    "policy_id": "POL-SYN-AUTO-005",
+    "incident": { "date": "2026-06-30", "type": "collision", "description": "Front bumper damage from a low-speed collision.", "reported_part": "front_bumper" },
+    "estimated_amount_eur": 1850,
+    "attachments": ["amendment-estimate.txt"]
+  },
+  {
+    "claim_id": "CLM-POLICY-AFTER",
+    "policy_id": "POL-SYN-AUTO-005",
+    "incident": { "date": "2026-07-01", "type": "collision", "description": "Front bumper damage from a low-speed collision.", "reported_part": "front_bumper" },
+    "estimated_amount_eur": 1850,
+    "attachments": ["amendment-estimate.txt"]
   }
 ]

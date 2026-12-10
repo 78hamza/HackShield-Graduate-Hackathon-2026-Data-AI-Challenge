@@ -30,6 +30,11 @@ const INCIDENT_TYPES: Record<string, string> = {
   mechanical_failure: "Mechanical failure",
 };
 
+const POLICY_DEMOS: Record<string, string> = {
+  "CLM-POLICY-BEFORE": "Before deductible amendment · June 30",
+  "CLM-POLICY-AFTER": "After deductible amendment · July 1",
+};
+
 const STEP_COPY: Record<number, { title: string; body: string }> = {
   1: {
     title: "Incident details",
@@ -385,7 +390,7 @@ export default function NewClaimPage() {
                 onChange={(event) => setDemoId(event.target.value)}
               >
                 {options.demo_ids.length
-                  ? options.demo_ids.map((id) => <option key={id} value={id}>{id}</option>)
+                  ? options.demo_ids.map((id) => <option key={id} value={id}>{POLICY_DEMOS[id] ?? id}</option>)
                   : <option value="">Loading claims…</option>}
               </select>
               <button type="submit" className={`${btnPrimary} w-full`} disabled={busy || options.demo_ids.length === 0}>

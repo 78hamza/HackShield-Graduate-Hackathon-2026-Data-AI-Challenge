@@ -234,7 +234,7 @@ def read_estimate(content: bytes, filename: str) -> Estimate:
 
 def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> ExtractedEvidence:
     incident = claim.incident
-    incident_attributes = {"type": incident.type, "date": incident.date.isoformat()}
+    incident_attributes = {"type": incident.type, "date": incident.date.isoformat(), "policy_id": claim.policy_id}
     if incident.reported_part is not None:
         incident_attributes["reported_part"] = incident.reported_part
     evidence = [

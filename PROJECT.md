@@ -17,3 +17,9 @@ VeriClaim reviews synthetic car insurance claims. You submit an incident report,
 - **Evaluate.** `/evaluation` shows the results for the separate synthetic test cases. The review queue shows timings from saved runs.
 
 The form lives in [web/app/claims/new/page.tsx](web/app/claims/new/page.tsx), the frontend API client in [web/lib/claim-api.ts](web/lib/claim-api.ts), and the claim processing stages in [vericlaim/workflow.py](vericlaim/workflow.py). See [API.md](API.md) for requests and responses.
+
+## Show the policy amendment
+
+Open **Run a sample** and compare **Before deductible amendment** with **After deductible amendment**. The same €1,850 estimate returns €1,550 eligible on June 30 and €1,150 on July 1. The second decision cites amendment A-01, which changes the deductible from €300 to €700. `/evaluation` reports which versions and clauses the backend retrieved and whether the payouts matched expectations.
+
+The multimodal scorecard case simulates OCR and detector outputs to check that conflicting sources go to human review. Run `make evaluate-vision MANIFEST=...` on the vision machine to measure real YOLO part accuracy.

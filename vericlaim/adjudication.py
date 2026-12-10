@@ -44,6 +44,9 @@ def decide(store: EvidenceStore) -> Decision:
         eligible = max(Decimal(0), estimate.amount_eur - policy.deductible_eur)
         explanation = f"Collision covered. The €{estimate.amount_eur} estimate less the €{policy.deductible_eur} deductible leaves €{eligible} eligible."
         citations.extend(["ev-estimate", "ev-policy-c-01", "ev-policy-c-05"])
+        if policy.amendment_clause_id:
+            explanation += f" Amendment {policy.amendment_clause_id} sets the deductible for this incident date."
+            citations.append(f"ev-policy-{policy.amendment_clause_id.lower()}")
 
     citations = list(dict.fromkeys(citations))
     if len(evidence) != len(store.evidences) or not set(citations).issubset(evidence):

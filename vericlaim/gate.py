@@ -9,7 +9,7 @@ from pathlib import Path
 from jsonschema import Draft202012Validator
 
 from .claims import Decision, Estimate, EvidenceStore
-from .policies import Policy, load_clauses
+from .policies import Policy, load_clauses, load_policies, select_policy_version
 
 
 class DecisionValidationError(ValueError):
@@ -35,24 +35,37 @@ def validate_store(store: EvidenceStore) -> None:
         incident = by_id["ev-form-incident"].attributes
         if incident["type"] not in {"collision", "mechanical_failure"}:
             raise ValueError("Invalid incident type.")
-        _ = date.fromisoformat(incident["date"])
+        incident_date = date.fromisoformat(incident["date"])
         declared = Decimal(by_id["ev-form-amount"].attributes["amount_eur"])
         if not declared.is_finite() or declared < 0:
             raise ValueError("Invalid declared amount.")
-        _ = Policy.model_validate(by_id["ev-policy-terms"].attributes)
+        policy_terms = by_id["ev-policy-terms"]
+        policy = Policy.model_validate(policy_terms.attributes)
+        base_policy = load_policies()[policy.policy_id]
+        if (
+            policy_terms.source_type != "contract" or policy_terms.source_ref != policy.policy_id
+            or incident.get("policy_id", policy.policy_id) != policy.policy_id
+            or policy != select_policy_version(base_policy, incident_date)
+        ):
+            raise ValueError("Policy terms do not match the version effective on the incident date.")
         if "ev-estimate" in by_id:
             _ = Estimate.model_validate(by_id["ev-estimate"].attributes)
     except (KeyError, TypeError, ValueError) as error:
         raise DecisionValidationError("Decision-critical evidence attributes are invalid.") from error
 
-    clauses = {clause.clause_id: clause.text for clause in load_clauses()}
+    clauses = {clause.clause_id: clause for clause in load_clauses()}
     for item in store.evidences:
         clause_id = item.attributes.get("clause_id")
-        if clause_id is not None and (
-            item.source_type != "contract" or item.claim != clauses.get(clause_id)
-            or not item.source_ref.endswith(f"#{clause_id}")
-        ):
-            raise DecisionValidationError(f"Policy evidence {item.evidence_id} does not match its clause.")
+        if clause_id is not None:
+            if not isinstance(clause_id, str):
+                raise DecisionValidationError("A policy clause ID must be a string.")
+            clause = clauses.get(clause_id)
+            if (
+                clause is None or item.source_type != "contract" or item.claim != clause.text
+                or item.source_ref != clause.source_ref or item.evidence_id != f"ev-policy-{clause_id.lower()}"
+                or (clause_id.startswith("A-") and clause_id != policy.amendment_clause_id)
+            ):
+                raise DecisionValidationError(f"Policy evidence {item.evidence_id} does not match an applicable clause.")
 
 
 def validate_decision(store: EvidenceStore, decision: Decision) -> None:
@@ -78,6 +91,8 @@ def validate_decision(store: EvidenceStore, decision: Decision) -> None:
         if decision.route != "automatic" or not required.issubset(citations) or store.consistency.status != "consistent":
             raise DecisionValidationError("A covered decision lacks required support or has unresolved issues.")
         policy = Policy.model_validate(by_id["ev-policy-terms"].attributes)
+        if policy.amendment_clause_id and f"ev-policy-{policy.amendment_clause_id.lower()}" not in citations:
+            raise DecisionValidationError("The decision must cite the controlling deductible amendment.")
         estimate = Estimate.model_validate(by_id["ev-estimate"].attributes)
         incident = by_id["ev-form-incident"].attributes
         incident_date = date.fromisoformat(incident["date"])

@@ -1,3 +1,4 @@
+import logging
 import os
 from functools import lru_cache
 from io import BytesIO
@@ -18,6 +19,7 @@ PART_CONFIDENCE_THRESHOLD = 0.5
 PART_COVERAGE_THRESHOLD = 0.5
 PART_OVERLAP_MARGIN = 0.1
 predict_lock = Lock()
+logger = logging.getLogger(__name__)
 
 
 class Detection(BaseModel):
@@ -159,7 +161,7 @@ def analyze_photo(attachment: tuple[str, bytes] | None) -> PhotoAnalysis:
     filename, content = attachment
     try:
         photo = prepare_photo(content)
-    except (OSError, ValueError, Image.DecompressionBombError):
+    except (OSError, ValueError, SyntaxError, Image.DecompressionBombError):
         return PhotoAnalysis(status="invalid_image")
 
     configured_weights = os.getenv("YOLO_WEIGHTS")
@@ -173,7 +175,8 @@ def analyze_photo(attachment: tuple[str, bytes] | None) -> PhotoAnalysis:
         detections = predict_detections(weights, photo)
     except ValidationError:
         return PhotoAnalysis(status="rejected")
-    except (ImportError, OSError, RuntimeError, ValueError):
+    except Exception:
+        logger.exception("Damage detector failed. Proceeding with form and estimate evidence.")
         return PhotoAnalysis(status="unavailable")
 
     part_status: Literal["not_configured", "unavailable", "rejected", "analyzed"] = "not_configured"
@@ -190,7 +193,8 @@ def analyze_photo(attachment: tuple[str, bytes] | None) -> PhotoAnalysis:
                 part_status = "analyzed"
             except ValidationError:
                 part_status = "rejected"
-            except (ImportError, OSError, RuntimeError, ValueError):
+            except Exception:
+                logger.exception("Vehicle part detector failed. Keeping damage detections.")
                 part_status = "unavailable"
 
     if detections:

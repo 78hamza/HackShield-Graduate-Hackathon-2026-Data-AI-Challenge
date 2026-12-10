@@ -19,6 +19,9 @@ function firstSentence(text: string) {
 }
 
 function evidenceLabel(item: Evidence) {
+  if (typeof item.attributes.clause_id === "string" && item.attributes.clause_id.startsWith("A-")) {
+    return `Amendment ${item.attributes.clause_id}`;
+  }
   if (typeof item.attributes.clause_id === "string") return `Rule ${item.attributes.clause_id}`;
   if (item.evidence_id === "ev-form-incident") return "Incident";
   if (item.evidence_id === "ev-form-amount") return "Claim amount";
@@ -69,6 +72,7 @@ export function ClaimResult({
   const visibleEvidence = showOtherEvidence ? [...usedEvidence, ...otherEvidence] : usedEvidence;
 
   const amountEvidence = store.evidences.find((item) => item.evidence_id === "ev-form-amount");
+  const terms = store.evidences.find((item) => item.evidence_id === "ev-policy-terms")?.attributes;
   const claimAmount = amountEvidence?.claim;
   const eligibleAmount = decision.eligible_amount_eur;
   const fraudNotAssessed = store.fraud.assessment === "not_assessed";
@@ -124,6 +128,12 @@ export function ClaimResult({
           {verdictLabels[decision.decision]}
         </h2>
         <p className="max-w-[62ch] text-sm leading-[21px] text-vc-text2" role="status">{reason}</p>
+        {typeof terms?.deductible_eur === "number" && (
+          <p className="text-sm leading-5 text-vc-text2">
+            {result.policy_id} · {typeof terms.amendment_clause_id === "string" ? `Amendment ${terms.amendment_clause_id}` : "Base policy"}
+            {` · ${euro.format(terms.deductible_eur)} deductible`}
+          </p>
+        )}
         {usedEvidence.length > 0 && (
           <nav className="flex flex-wrap gap-2" aria-label="Decision citations">
             {usedEvidence.map((item) => (
