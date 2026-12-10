@@ -1,22 +1,36 @@
+
 "use client";
 
 import { useState, type FormEvent } from "react";
 import Link from "next/link";
 import { VcShell } from "@/components/vc-shell";
-import { btnPrimary, btnPrimaryNavLink, btnSecondarySm } from "@/components/vc-ui";
-import { reviewApi, type Resolution, type ReviewTask } from "@/lib/claim-api";
+import { btnPrimary, btnSecondarySm } from "@/components/vc-ui";
+import {
+  reviewApi,
+  type Resolution,
+  type ReviewTask,
+} from "@/lib/claim-api";
 import { PhotoEvidence } from "../photo-evidence";
-import { ReviewEvidence, SpecialistTimings } from "../review-evidence";
+import { ReviewEvidence } from "../review-evidence";
 
 type SavedRun = Awaited<ReturnType<typeof reviewApi.claim>>;
-type Metrics = Awaited<ReturnType<typeof reviewApi.metrics>>;
 
-const outcomes = { covered: "Covered", not_covered: "Not covered", request_more_evidence: "Request more evidence" };
+const outcomes: Record<Resolution["outcome"], string> = {
+  covered: "Covered",
+  not_covered: "Not covered",
+  request_more_evidence: "Request more evidence",
+};
+
+function taskLabel(item: ReviewTask) {
+  return item.decision?.route === "fraud_review"
+    ? "Fraud review"
+    : "Human review";
+}
 
 export default function Reviews() {
   const [key, setKey] = useState("");
+  const [search, setSearch] = useState("");
   const [tasks, setTasks] = useState<ReviewTask[] | null>(null);
-  const [metrics, setMetrics] = useState<Metrics | null>(null);
   const [task, setTask] = useState<ReviewTask | null>(null);
   const [run, setRun] = useState<SavedRun | null>(null);
   const [photo, setPhoto] = useState<File | null>(null);
@@ -24,47 +38,83 @@ export default function Reviews() {
   const [message, setMessage] = useState("");
   const [busy, setBusy] = useState(false);
 
+  const filteredTasks = (tasks ?? []).filter((item) =>
+    item.claim_id.toLowerCase().includes(search.trim().toLowerCase()),
+  );
+
   async function act(load: () => Promise<void>) {
     setBusy(true);
     setError("");
     setMessage("");
-    try { await load(); }
-    catch (cause) { setError(cause instanceof Error ? cause.message : "Could not complete the request."); }
-    finally { setBusy(false); }
+
+    try {
+      await load();
+    } catch (cause) {
+      setError(
+        cause instanceof Error
+          ? cause.message
+          : "Could not complete the request.",
+      );
+    } finally {
+      setBusy(false);
+    }
   }
 
   async function open(item: ReviewTask) {
     const record = await reviewApi.claim(key, item.claim_id);
-    setPhoto(null);
+
     setTask(item);
     setRun(record);
+    setPhoto(null);
   }
 
   function refresh(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
+
     const requested = new URLSearchParams(window.location.search).get("claim");
+
     void act(async () => {
-      const [queue, currentMetrics] = await Promise.all([reviewApi.queue(key), reviewApi.metrics(key)]);
+      const queue = await reviewApi.queue(key);
       setTasks(queue);
-      setMetrics(currentMetrics);
-      const candidate = queue.find((item) => item.claim_id === (task?.claim_id ?? requested));
-      if (candidate) await open(candidate);
-      else if (requested) setMessage("This claim has no saved review task. Submit a new claim or run the multimodal case to create one.");
+
+      const candidate =
+        queue.find(
+          (item) => item.claim_id === (task?.claim_id ?? requested),
+        ) ?? (!task && !requested ? queue[0] : undefined);
+
+      if (candidate) {
+        await open(candidate);
+      } else {
+        setTask(null);
+        setRun(null);
+        setPhoto(null);
+
+        if (requested) {
+          setMessage("This claim has no saved review task.");
+        }
+      }
     });
   }
 
   function resolve(event: FormEvent<HTMLFormElement>, item: ReviewTask) {
     event.preventDefault();
+
     const fields = new FormData(event.currentTarget);
+
     void act(async () => {
       const updated = await reviewApi.resolve(key, item.claim_id, {
         reviewer: String(fields.get("reviewer")).trim(),
         outcome: String(fields.get("outcome")) as Resolution["outcome"],
         note: String(fields.get("note")).trim(),
       });
+
       setTask(updated);
-      setTasks((queue) => queue?.map((entry) => entry.claim_id === updated.claim_id ? updated : entry) ?? []);
-      setMetrics(await reviewApi.metrics(key));
+      setTasks((queue) =>
+        queue?.map((entry) =>
+          entry.claim_id === updated.claim_id ? updated : entry,
+        ) ?? [],
+      );
+
       setMessage("Review outcome saved.");
     });
   }
@@ -72,97 +122,317 @@ export default function Reviews() {
   function loadSource(kind: "estimate" | "photo", item: ReviewTask) {
     void act(async () => {
       const file = await reviewApi.source(key, item.claim_id, kind);
-      if (kind === "photo" && run?.result?.photo_analysis.status !== "invalid_image") {
+
+      if (
+        kind === "photo" &&
+        run?.result?.photo_analysis.status !== "invalid_image"
+      ) {
         setPhoto(file);
         return;
       }
+
       const url = URL.createObjectURL(file);
       const link = document.createElement("a");
+
       link.href = url;
       link.download = file.name;
+      document.body.appendChild(link);
       link.click();
+      link.remove();
+
       window.setTimeout(() => URL.revokeObjectURL(url), 1000);
     });
   }
 
+  function resetAccessKey(value: string) {
+    setKey(value);
+    setSearch("");
+    setTasks(null);
+    setTask(null);
+    setRun(null);
+    setPhoto(null);
+    setError("");
+    setMessage("");
+  }
+
+  const result = run?.result;
+
   return (
-    <VcShell actions={<nav aria-label="Workspace" className="flex gap-2">
-      <Link href="/evaluation" className={btnSecondarySm}>Evaluation</Link>
-      <Link href="/claims/new" className={`${btnPrimaryNavLink} max-[520px]:hidden`}>New claim</Link>
-    </nav>}>
-      <div className="review-page">
-        <h1>Review queue</h1>
-        <form className="review-key" onSubmit={refresh}>
-          <label>Review access key<input type="password" value={key} onChange={(event) => {
-            setKey(event.target.value);
-            setTasks(null);
-            setTask(null);
-            setRun(null);
-            setMetrics(null);
-            setPhoto(null);
-          }} required disabled={busy} /></label>
-          <button className={btnPrimary} disabled={busy}>{tasks ? "Refresh queue" : "Open queue"}</button>
+    <VcShell
+      actions={
+        <nav aria-label="Workspace">
+          <Link href="/evaluation" className={btnSecondarySm}>
+            Evaluation
+          </Link>
+        </nav>
+      }
+    >
+      <main className="mx-auto w-full max-w-4xl px-5 pb-24 pt-12 sm:px-8">
+
+        {/* Page header */}
+        <header className="flex flex-col gap-2">
+          <h1 className="text-3xl font-semibold tracking-tight text-vc-ink">
+            Claim review
+          </h1>
+          <p className="text-sm text-vc-text2">
+            Review the evidence and record your decision.
+          </p>
+        </header>
+
+        {/* Access */}
+        <form
+          onSubmit={refresh}
+          className="mt-8 flex flex-col gap-3 sm:flex-row sm:items-end"
+        >
+          {!tasks && (
+            <label className="min-w-0 flex-1 text-sm font-medium text-vc-ink">
+              Review access key
+              <input
+                type="password"
+                value={key}
+                onChange={(event) => resetAccessKey(event.target.value)}
+                required
+                disabled={busy}
+                autoComplete="current-password"
+                className="mt-2 block h-11 w-full border border-vc-line bg-vc-white px-3 text-sm font-normal outline-none transition-colors focus:border-vc-accent"
+              />
+            </label>
+          )}
+
+          <button
+            className={`${btnPrimary} h-11`}
+            disabled={busy}
+          >
+            {tasks ? "Refresh queue" : "Open queue"}
+          </button>
         </form>
-        {busy && <p role="status">Loading…</p>}
-        {error && <p role="alert" className="review-error">{error}</p>}
-        {message && <p role="status">{message}</p>}
-        {metrics && <p className="review-block">{metrics.pending_reviews} pending · {metrics.runs} saved runs · {metrics.failed} failed · p95 {metrics.p95_ms === null ? "unavailable" : `${metrics.p95_ms} ms`}</p>}
-        {metrics?.stage_timings && Object.keys(metrics.stage_timings).length > 0 && (
-          <details className="review-block">
-            <summary>Live stage metrics</summary>
-            <ul className="review-timings">
-              {Object.entries(metrics.stage_timings).map(([stage, row]) => (
-                <li key={stage}>
-                  <span>{stage.replaceAll("_", " ")}</span>
-                  <span>{Object.entries(row.statuses).map(([status, count]) => `${status.replaceAll("_", " ")} ${count}`).join(" · ")}</span>
-                  <code>{row.p95_ms} ms p95</code>
-                </li>
-              ))}
-            </ul>
-          </details>
-        )}
-        {tasks && (
-          <div className="review-layout">
-            <section aria-label="Review tasks">
-              {tasks.length === 0 && <p>No saved review tasks.</p>}
-              {tasks.map((item) => <button key={item.claim_id} type="button" className="review-task" aria-pressed={item.claim_id === task?.claim_id} disabled={busy} onClick={() => void act(() => open(item))}>
-                <strong>{item.status === "resolved" ? "Resolved" : item.decision?.route === "fraud_review" ? "Fraud review" : "Human review"}</strong>
-                <code>{item.claim_id}</code>
-              </button>)}
-            </section>
-            {task && run && (
-              <article>
-                <h2>Claim <code>{task.claim_id}</code></h2>
-                {run.result && <>
-                  <p>{run.result.decision.explanation}</p>
-                  <ReviewEvidence result={run.result} />
-                  <div className="review-nav">
-                    <button type="button" className={btnSecondarySm} disabled={busy} onClick={() => loadSource("estimate", task)}>Download original estimate</button>
-                    {run.result.photo_analysis.status !== "not_provided" && <button type="button" className={btnSecondarySm} disabled={busy} onClick={() => loadSource("photo", task)}>Open original photo</button>}
-                  </div>
-                  <PhotoEvidence analysis={run.result.photo_analysis} file={photo} />
-                  <details className="review-block">
-                    <summary>Cited evidence</summary>
-                    {run.result.evidence_store.evidences.filter((item) => run.result?.decision.citations.includes(item.evidence_id)).map((item) => <p key={item.evidence_id}><code>{item.evidence_id}</code> · {item.claim}<br /><small>{item.source_ref}</small></p>)}
-                  </details>
-                </>}
-                <SpecialistTimings workflow={run.workflow} />
-                {task.status === "pending" ? (
-                  <form key={task.claim_id} className="review-resolution review-block" onSubmit={(event) => resolve(event, task)}>
-                    <h2>Record reviewer outcome</h2>
-                    <label>Reviewer name<input name="reviewer" maxLength={100} required /></label>
-                    <label>Outcome<select name="outcome" defaultValue="request_more_evidence">
-                      {Object.entries(outcomes).map(([value, label]) => <option key={value} value={value}>{label}</option>)}
-                    </select></label>
-                    <label>Reason<textarea name="note" rows={4} maxLength={2000} required /></label>
-                    <button className={btnPrimary} disabled={busy}>Save outcome</button>
-                  </form>
-                ) : <section className="review-block"><h2>{task.outcome ? outcomes[task.outcome] : "Resolved"}</h2><p>{task.note}</p><small>Recorded by {task.reviewer}</small></section>}
-              </article>
+
+        {/* Feedback */}
+        {(busy || error || message) && (
+          <div className="mt-4 space-y-2">
+            {busy && (
+              <p role="status" className="text-sm text-vc-text2">
+                Loading…
+              </p>
+            )}
+            {error && (
+              <p role="alert" className="text-sm text-vc-bad">
+                {error}
+              </p>
+            )}
+            {message && (
+              <p role="status" className="text-sm text-vc-text2">
+                {message}
+              </p>
             )}
           </div>
         )}
-      </div>
+
+        {/* Claim selection */}
+        {tasks && (
+          <section className="mt-9 grid gap-4 border-b border-vc-line pb-7 sm:grid-cols-2">
+            <label className="text-sm font-medium text-vc-ink">
+              Search claim
+              <input
+                type="search"
+                value={search}
+                onChange={(event) => setSearch(event.target.value)}
+                placeholder="Enter claim ID..."
+                className="mt-2 block h-11 w-full border border-vc-line bg-vc-white px-3 text-sm font-normal outline-none transition-colors focus:border-vc-accent"
+              />
+            </label>
+
+            <label className="text-sm font-medium text-vc-ink">
+              Select claim
+              <select
+                value={task?.claim_id ?? ""}
+                disabled={busy}
+                onChange={(event) => {
+                  const selected = filteredTasks.find(
+                    (item) => item.claim_id === event.target.value,
+                  );
+                  if (selected) void act(() => open(selected));
+                }}
+                className="mt-2 block h-11 w-full border border-vc-line bg-vc-white px-3 text-sm font-normal outline-none transition-colors focus:border-vc-accent"
+              >
+                <option value="">
+                  {filteredTasks.length
+                    ? "Choose a claim"
+                    : "No matching claims"}
+                </option>
+                {filteredTasks.map((item) => (
+                  <option key={item.claim_id} value={item.claim_id}>
+                    {item.claim_id} · {item.status}
+                  </option>
+                ))}
+              </select>
+            </label>
+          </section>
+        )}
+
+        {/* Selected claim */}
+        {tasks && (
+          !task || !run ? (
+            <p className="py-12 text-sm text-vc-text2">
+              {tasks.length
+                ? "Select a claim to review."
+                : "No saved review tasks."}
+            </p>
+          ) : (
+            <article className="mt-9">
+
+              {/* Claim identity */}
+              <header className="border-b border-vc-line pb-6">
+                <div className="flex flex-wrap items-center justify-between gap-3">
+                  <h2 className="text-xl font-semibold tracking-tight text-vc-ink">
+                    {task.claim_id}
+                  </h2>
+
+                  <span className="text-sm text-vc-text2">
+                    {task.status === "pending" ? "Pending review" : "Resolved"}
+                  </span>
+                </div>
+              </header>
+
+              {result ? (
+                <div className="space-y-10 pt-4 pb-8">
+
+                  {/* What needs checking */}
+                  <section>
+                    <ReviewEvidence result={result} />
+                  </section>
+
+                  {/* Original files */}
+                  <section>
+                    <h3 className="text-base font-semibold text-vc-ink">
+                      Original evidence
+                    </h3>
+
+                    <div className="mt-4 flex flex-wrap gap-3">
+                      <button
+                        type="button"
+                        className={btnSecondarySm}
+                        disabled={busy}
+                        onClick={() => loadSource("estimate", task)}
+                      >
+                        Download repair estimate
+                      </button>
+
+                      {result.photo_analysis.status !== "not_provided" && (
+                        <button
+                          type="button"
+                          className={btnSecondarySm}
+                          disabled={busy}
+                          onClick={() => loadSource("photo", task)}
+                        >
+                          {result.photo_analysis.status === "invalid_image"
+                            ? "Download damage photo"
+                            : "Load damage photo"}
+                        </button>
+                      )}
+                    </div>
+                  </section>
+
+                  {/* Photo */}
+                  {result.photo_analysis.status !== "not_provided" && (
+                    <section>
+                      <PhotoEvidence
+                        analysis={result.photo_analysis}
+                        file={photo}
+                      />
+                    </section>
+                  )}
+                </div>
+              ) : (
+                <p className="py-8 text-sm text-vc-text2">
+                  No review result is available for this claim.
+                </p>
+              )}
+
+              {/* Reviewer form */}
+              <section className="mt-4 border-t-2 border-vc-line pt-9">
+                {task.status === "pending" ? (
+                  <form
+                    key={task.claim_id}
+                    onSubmit={(event) => resolve(event, task)}
+                    className="max-w-2xl"
+                  >
+                    <h2 className="text-xl font-semibold tracking-tight text-vc-ink">
+                      Record reviewer outcome
+                    </h2>
+
+                    <div className="mt-7 grid gap-5 sm:grid-cols-2">
+                      <label className="text-sm font-medium text-vc-ink">
+                        Reviewer name
+                        <input
+                          name="reviewer"
+                          maxLength={100}
+                          required
+                          className="mt-2 block h-11 w-full border border-vc-line bg-vc-white px-3 text-sm font-normal outline-none transition-colors focus:border-vc-accent"
+                        />
+                      </label>
+
+                      <label className="text-sm font-medium text-vc-ink">
+                        Outcome
+                        <select
+                          name="outcome"
+                          defaultValue="request_more_evidence"
+                          className="mt-2 block h-11 w-full border border-vc-line bg-vc-white px-3 text-sm font-normal outline-none transition-colors focus:border-vc-accent"
+                        >
+                          {Object.entries(outcomes).map(([value, label]) => (
+                            <option key={value} value={value}>
+                              {label}
+                            </option>
+                          ))}
+                        </select>
+                      </label>
+                    </div>
+
+                    <label className="mt-5 block text-sm font-medium text-vc-ink">
+                      Reason
+                      <textarea
+                        name="note"
+                        rows={4}
+                        maxLength={2000}
+                        required
+                        className="mt-2 block w-full resize-y border border-vc-line bg-vc-white p-3 text-sm font-normal leading-6 outline-none transition-colors focus:border-vc-accent"
+                      />
+                    </label>
+
+                    <button
+                      className={`${btnPrimary} mt-6`}
+                      disabled={busy}
+                    >
+                      Save outcome
+                    </button>
+                  </form>
+                ) : (
+                  <div className="max-w-2xl">
+                    <p className="text-sm text-vc-text2">
+                      Reviewer outcome
+                    </p>
+                    <h2 className="mt-2 text-xl font-semibold text-vc-ink">
+                      {task.outcome
+                        ? outcomes[task.outcome]
+                        : "Resolved"}
+                    </h2>
+
+                    {task.note && (
+                      <p className="mt-3 text-sm leading-7 text-vc-text2">
+                        {task.note}
+                      </p>
+                    )}
+
+                    <p className="mt-4 text-sm text-vc-text3">
+                      Recorded by {task.reviewer}
+                    </p>
+                  </div>
+                )}
+              </section>
+            </article>
+          )
+        )}
+      </main>
     </VcShell>
   );
 }
