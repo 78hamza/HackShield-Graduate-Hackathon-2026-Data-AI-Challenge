@@ -13,11 +13,18 @@ make setup
 make backend
 ```
 
-Lancer `make frontend` dans un second terminal. `make setup` installe aussi
-Tesseract et les donnees anglaises si necessaire sur Debian/Ubuntu (y compris
-WSL), Fedora, et macOS avec Homebrew. Sous Linux, le gestionnaire de paquets
-peut demander le mot de passe sudo. Une installation OCR deja fonctionnelle
-est reutilisee. `make setup EXTRAS=` prepare seulement les dependances de base.
+Lancer `make frontend` dans un second terminal. Une installation Tesseract
+avec les langues requises est reutilisee. Sinon, `make setup` telecharge
+Micromamba et installe Tesseract et ses donnees dans `.ocr-runtime/`, sans
+droits administrateur. Le premier lancement demande un acces Internet.
+Le runtime local est detecte automatiquement par le backend.
+
+Cette installation utilise les paquets conda-forge pour Linux (x86-64,
+ARM64, PowerPC LE), macOS (Intel, Apple Silicon) et Windows 64 bits (x86-64,
+ARM64) avec GNU Make et un shell compatible POSIX, ou WSL. La disponibilite
+depend des paquets et de la compatibilite du systeme. `make setup EXTRAS=`
+prepare seulement les dependances de base. Une nouvelle installation de
+base ne supprime pas les dependances YOLO deja installees.
 
 Sur la machine de vision, utiliser `make setup EXTRAS=vision` et renseigner
 les chemins des poids dans `.env`. Le mode vision inclut OCR. Pour verifier
@@ -26,22 +33,16 @@ le devis scanne, executer `make check-ocr`.
 ## Demo locale : du dossier a la decision
 
 ```bash
-uv sync
-uv run uvicorn vericlaim.main:app --reload
+make setup
+make backend
 ```
 
-Ouvrir http://127.0.0.1:8000 et choisir **Analyze demo claim**. Les liens de
+Ouvrir http://127.0.0.1:9000 et choisir **Analyze demo claim**. Les liens de
 citation pointent vers les preuves et clauses affichees sous le resultat.
 L'interface accepte aussi un devis texte ou un PDF avec du texte selectionnable.
-Pour un PDF scanne, installer l'extra OCR et Tesseract sur la machine, puis
-definir `OCR_LANG` si necessaire. Sans OCR disponible, le dossier garde un
-etat explicite et part en revue humaine.
-
-```bash
-uv sync --extra ocr
-tesseract --version
-uv run --env-file .env uvicorn vericlaim.main:app --reload
-```
+Pour un PDF scanne, `make setup` prepare les dependances OCR et le runtime.
+Definir `OCR_LANG` si necessaire, par exemple `eng+fra`. Sans OCR disponible,
+le dossier garde un etat explicite et part en revue humaine.
 
 La commande `--env-file .env` charge `OCR_LANG`, `REVIEW_API_KEY` et les chemins
 des poids depuis le fichier local ; un fichier `.env` n'est pas charge
@@ -55,15 +56,14 @@ environnement que le backend.
 ### Frontend Next.js integre
 
 Le frontend dans `web/` utilise les endpoints FastAPI via un proxy `/api`.
-Lancer le backend et le frontend dans deux terminaux depuis la racine du depot :
+Apres `make setup`, lancer le backend et le frontend dans deux terminaux
+depuis la racine du depot :
 
 ```bash
-uv sync
 make backend
 ```
 
 ```bash
-npm --prefix web ci
 make frontend
 ```
 
@@ -108,8 +108,8 @@ Installer les dependances et fournir un fichier `.pt` de confiance, issu d'un
 modele YOLO de detection entraine sur les dommages automobiles :
 
 ```bash
-uv sync --extra vision
-YOLO_WEIGHTS=models/damage_best.pt uv run --extra vision uvicorn vericlaim.main:app --reload
+make setup EXTRAS=vision
+YOLO_WEIGHTS=models/damage_best.pt make backend
 ```
 
 Dans **Submit a claim**, joindre une photo JPEG ou PNG et, si disponible, un

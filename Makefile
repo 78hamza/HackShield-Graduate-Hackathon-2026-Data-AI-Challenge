@@ -27,7 +27,7 @@ help:
 	  'make evaluate-vision MANIFEST=path    Benchmark part localization on the vision machine'
 
 setup:
-	$(UV) sync $(foreach extra,$(SETUP_EXTRAS),--extra $(extra))
+	$(UV) sync --inexact $(foreach extra,$(SETUP_EXTRAS),--extra $(extra))
 ifneq ($(filter ocr,$(SETUP_EXTRAS)),)
 	$(UV_RUN) python -m scripts.setup_ocr
 endif
