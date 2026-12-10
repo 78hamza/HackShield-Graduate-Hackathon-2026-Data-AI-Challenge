@@ -99,11 +99,31 @@ les rewrites sont integrees au build.
 | `CLM-SYN-003` | Dates et montants contradictoires, revue fraude sans accusation (`C-04`). |
 | `CLM-SYN-004` | Panne mecanique exclue, decision automatique (`C-02`). |
 
-La demo fonctionne sans modele. Pour ajouter une interpretation des clauses
-retrouvees, definir `LLM_MODEL` avant de lancer Uvicorn. `LLM_BASE_URL` correspond
-a une API compatible OpenAI (par defaut `http://127.0.0.1:11434/v1`) et
-`LLM_API_KEY` est facultatif. L'interpretation s'affiche avec des citations
-verifiees. Les regles de decision et le calcul de la franchise restent en code.
+### Mode LLM facultatif — tester l’explication des clauses
+
+Le paramètre est `LLM_MODEL` (et non `LLM_MODE`). Sans valeur, la décision reste disponible.
+Le modèle reçoit les faits structurés, les incohérences et les clauses retrouvées. Utiliser des données synthétiques.
+
+1. Sans `LLM_MODEL`, lancer `make backend` et ouvrir [CLM-SYN-001](http://127.0.0.1:9000/api/demo/CLM-SYN-001). Vérifier `policy_support.status = disabled` et `decision.eligible_amount_eur = "1550"`.
+2. Pour un serveur Ollama local déjà démarré, exécuter `ollama list`. Copier le nom exact d’un modèle de dialogue installé dans le fichier local `.env` à la racine. Remplacer la valeur illustrative ci-dessous.
+
+```dotenv
+LLM_MODEL=nom-exact-du-modele
+LLM_BASE_URL=http://127.0.0.1:11434/v1
+```
+
+3. Si nécessaire, charger le modèle avec `ollama run nom-exact-du-modele`, puis quitter la session avec `/bye`. Redémarrer le backend avec `make backend` et rouvrir le même lien. Le montant doit rester de 1 550 €.
+4. Chercher `policy_support` dans le JSON. Seul `generated` confirme qu’une explication a été acceptée. Lire `interpretation` et comparer chaque élément de `quotes` à la preuve correspondante.
+
+| Statut | Signification |
+|---|---|
+| `disabled` | Modèle absent ou variable vide. Vérifier le chargement de .env. |
+| `unavailable` | Vérifier le serveur, le nom du modèle, la réponse HTTP et le délai de 10 secondes. |
+| `rejected` | Format, interprétation ou citations invalides, ou avenant applicable non cité. |
+| `generated` | Structure et extraits validés. Vérifier le sens de l’explication manuellement. |
+
+Le backend ajoute `/chat/completions` à l’URL de base compatible OpenAI. Définir `LLM_API_KEY` uniquement si le serveur exige un jeton. Ne jamais publier la clé.
+Pour tester les contrôles sans appel réel, lancer `uv run --no-sync python -m pytest -q tests/test_claim_demo.py`.
 
 Pour verifier le parcours : `uv run python -m pytest -q`.
 

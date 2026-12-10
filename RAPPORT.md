@@ -14,6 +14,13 @@ Le prototype traite un sinistre automobile. Il distingue la couverture du contra
 4. L’audit compare montants, dates et pièces. Un désaccord de pièce peut déclencher une revue humaine. Une différence de montant ou un devis antérieur au sinistre ajoute 0,45 par signal. Ce score heuristique ne mesure pas une probabilité de fraude.
 5. Le moteur sélectionne les clauses applicables à la date du sinistre. L’arbitre reçoit uniquement les preuves structurées validées. Le contrôle final vérifie les références et le calcul. Un modèle de langage facultatif explique les clauses sans fixer la décision.
 
+### Mode LLM facultatif et validation des sources
+Le service lit `LLM_MODEL`, `LLM_BASE_URL` et, si nécessaire, `LLM_API_KEY`. Il envoie les faits structurés, les incohérences et les clauses à une API compatible OpenAI. La réponse JSON doit contenir une interprétation et des extraits exacts associés aux identifiants des clauses. Si A-01 s’applique et figure parmi les passages, sa citation est obligatoire.
+
+Le statut `policy_support.status` distingue modèle désactivé (`disabled`), service indisponible (`unavailable`), réponse rejetée (`rejected`) et explication acceptée (`generated`). La validation des citations ne garantit pas la justesse du raisonnement. La décision et le calcul restent déterministes.
+
+Les huit tests de tests/test_claim_demo.py ont réussi. Les réponses du modèle y sont simulées. Le test réel consiste à comparer CLM-SYN-001 sans puis avec modèle. Le montant attendu reste de 1 550 €. Qualité, coût et latence du modèle réel restent à mesurer.
+
 ### Exemple de changement contractuel
 POL-SYN-AUTO-005, collision de 1 850 €. Le 30 juin 2026, la franchise de 300 € laisse 1 550 €. Le 1er juillet, A-01 porte la franchise à 700 €, soit 1 150 €. Les tests EV-13 et EV-14 utilisent un autre montant (1 420 €), donc 1 120 € puis 720 €.
 
