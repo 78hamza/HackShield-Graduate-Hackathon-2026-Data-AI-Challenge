@@ -1,17 +1,18 @@
 import json
 from pathlib import Path
 from typing import Annotated, Literal
+from urllib.parse import quote
 from uuid import uuid4
 
 from fastapi import Depends, FastAPI, Form, HTTPException, UploadFile
-from fastapi.responses import FileResponse
-from pydantic import BaseModel, Field, ValidationError
+from fastapi.responses import FileResponse, Response
+from pydantic import BaseModel, Field, ValidationError, field_validator
 
 from .auth import require_review_access
 from .claims import MAX_ESTIMATE_BYTES, Analysis, Claim, ExtractedEvidence, extract_evidence
 from .policies import DATA, SYNTHETIC, load_clauses, load_policies
 from .rag import PolicySupport
-from .storage import get_run, list_reviews, resolve_review, run_metrics, save_run
+from .storage import get_run, get_source, list_reviews, resolve_review, run_metrics, save_run
 from .vision import MAX_PHOTO_BYTES, PhotoAnalysis
 from .workflow import WorkflowError, WorkflowTrace, run_claim
 
@@ -49,7 +50,14 @@ def analyze(
         }) from error
     result = ClaimResult(policy_id=claim.policy_id, **output.model_dump())
     if persist:
-        save_run(claim.claim_id, result.workflow, result.model_dump(mode="json"))
+        # Save within the same transaction as the task. Retain bounded uploads for escalated cases.
+        sources = {}
+        if result.decision.needs_human_review:
+            if attachment is not None and 0 < len(attachment[1]) <= MAX_ESTIMATE_BYTES:
+                sources["estimate"] = attachment
+            if photo is not None and 0 < len(photo[1]) <= MAX_PHOTO_BYTES:
+                sources["photo"] = photo
+        save_run(claim.claim_id, result.workflow, result.model_dump(mode="json"), sources=sources)
     return result
 
 
@@ -98,12 +106,13 @@ def upload_input(
     description: Annotated[str, Form()],
     estimated_amount_eur: Annotated[str, Form()],
     estimate: UploadFile | None = None,
+    reported_part: Annotated[str | None, Form()] = None,
 ) -> ClaimInput:
     try:
         claim = ClaimForm.model_validate({
             "claim_id": uuid4().hex,
             "policy_id": policy_id,
-            "incident": {"date": incident_date, "type": incident_type, "description": description},
+            "incident": {"date": incident_date, "type": incident_type, "description": description, "reported_part": reported_part or None},
             "estimated_amount_eur": estimated_amount_eur,
         })
     except ValidationError as error:
@@ -132,6 +141,19 @@ def saved_claim(claim_id: str) -> dict:
     return record
 
 
+@app.get("/api/claims/{claim_id}/sources/{kind}", dependencies=[Depends(require_review_access)])
+def saved_source(claim_id: str, kind: Literal["estimate", "photo"]) -> Response:
+    source = get_source(claim_id, kind)
+    if source is None:
+        raise HTTPException(404, "Original attachment unavailable.")
+    filename, content = source
+    return Response(content, media_type="application/octet-stream", headers={
+        "Cache-Control": "private, no-store",
+        "Content-Disposition": f"attachment; filename*=UTF-8''{quote(filename, safe='')}",
+        "X-Content-Type-Options": "nosniff",
+    })
+
+
 @app.get("/api/reviews", dependencies=[Depends(require_review_access)])
 def reviews() -> list[dict]:
     return list_reviews()
@@ -141,6 +163,11 @@ class ReviewResolution(BaseModel):
     reviewer: str = Field(min_length=1, max_length=100)
     outcome: Literal["covered", "not_covered", "request_more_evidence"]
     note: str = Field(min_length=1, max_length=2000)
+
+    @field_validator("reviewer", "note", mode="before")
+    @classmethod
+    def trim_text(cls, value: object) -> object:
+        return value.strip() if isinstance(value, str) else value
 
 
 @app.post("/api/reviews/{claim_id}/resolve", dependencies=[Depends(require_review_access)])

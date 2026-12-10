@@ -18,7 +18,7 @@ import { Input } from "@/components/ui/input";
 import { Label } from "@/components/ui/label";
 import { NativeSelect } from "@/components/ui/native-select";
 import { Textarea } from "@/components/ui/textarea";
-import { claimApi, type ClaimOptions, type ClaimResultData } from "@/lib/claim-api";
+import { claimApi, vehicleParts, type ClaimOptions, type ClaimResultData } from "@/lib/claim-api";
 import { ClaimResult, ResultSkeleton } from "./claim-result";
 
 export default function Home() {
@@ -45,14 +45,14 @@ export default function Home() {
       .catch(() => setError("Could not load sample claims. The claim service is unavailable."));
   }, []);
 
-  async function review(load: () => Promise<ClaimResultData>, photo: File | null = null) {
+  async function review(load: () => Promise<ClaimResultData>, photo: File | (() => File | null) | null = null) {
     setBusy(true);
     setError("");
     setStatus("Reviewing your claim…");
     setResult(null);
     try {
       const data = await load();
-      setSubmittedPhoto(photo);
+      setSubmittedPhoto(typeof photo === "function" ? photo() : photo);
       setResult(data);
       setStatus("Your claim review is ready.");
       window.setTimeout(() => document.getElementById("result")?.scrollIntoView({ behavior: "smooth", block: "start" }), 50);
@@ -76,6 +76,30 @@ export default function Home() {
   function submitDemo(event: FormEvent<HTMLFormElement>) {
     event.preventDefault();
     void review(() => claimApi.demo(demoId));
+  }
+
+  function submitMultimodal() {
+    let photo: File | null = null;
+    void review(async () => {
+      const [estimateResponse, photoResponse] = await Promise.all([
+        fetch("/demo/repair-estimate.pdf"), fetch("/demo/damage.jpg"),
+      ]);
+      if (!estimateResponse.ok || !photoResponse.ok) throw new Error("The sample attachments could not be loaded.");
+      photo = new File([await photoResponse.blob()], "damage.jpg", { type: "image/jpeg" });
+      const body = new FormData();
+      const fields = {
+        policy_id: "POL-SYN-AUTO-001",
+        incident_date: "2026-09-18",
+        incident_type: "collision",
+        description: "The front bumper was damaged in a low-speed collision.",
+        reported_part: "front_bumper",
+        estimated_amount_eur: "1850.00",
+      };
+      for (const [name, value] of Object.entries(fields)) body.set(name, value);
+      body.set("estimate", await estimateResponse.blob(), "repair-estimate.pdf");
+      body.set("photo", photo);
+      return claimApi.submit(body);
+    }, () => photo);
   }
 
   function handleEstimateDrop(event: DragEvent<HTMLLabelElement>) {
@@ -139,6 +163,8 @@ export default function Home() {
             >
               {sidebarOpen ? <PanelLeftClose aria-hidden="true" /> : <PanelLeftOpen aria-hidden="true" />}
             </Button>
+            <a href="/reviews">Review queue</a>
+            <a href="/evaluation">Evaluation</a>
           </div>
         </header>
 
@@ -159,6 +185,12 @@ export default function Home() {
                     <div><CardTitle>Try a sample</CardTitle><CardDescription>Preview a complete review using synthetic claim data.</CardDescription></div>
                   </CardHeader>
                   <CardContent className="demo-content">
+                    <div className="multimodal-demo">
+                      <h2>Collision evidence review</h2>
+                      <p>A collision form, scanned estimate, and damage photo. The claim is saved to the review queue when it needs a reviewer.</p>
+                      <Button type="button" onClick={submitMultimodal} disabled={busy}>Run multimodal case</Button>
+                      <small>Photo by <a href="https://commons.wikimedia.org/wiki/File:Broken_car_front_bumper.jpg">Santeri Viinamäki</a>, <a href="https://creativecommons.org/licenses/by-sa/4.0/">CC BY-SA 4.0</a>, cropped.</small>
+                    </div>
                     <form className="sample-form" onSubmit={submitDemo}>
                       <div className="field">
                         <Label htmlFor="demo">Sample claim</Label>
@@ -205,6 +237,13 @@ export default function Home() {
                           <Input id="amount" name="estimated_amount_eur" type="number" min="0" step="0.01" className="form-input" placeholder="1,550.00" required />
                         </div>
                         <div className="field wide">
+                          <Label htmlFor="reported-part">Reported damaged part <span className="muted">(optional)</span></Label>
+                          <NativeSelect id="reported-part" name="reported_part" className="form-select" defaultValue="">
+                            <option value="">Not specified</option>
+                            {vehicleParts.map((part) => <option key={part} value={part}>{part.replaceAll("_", " ")}</option>)}
+                          </NativeSelect>
+                        </div>
+                        <div className="field wide">
                           <Label htmlFor="description">What happened?</Label>
                           <Textarea id="description" name="description" maxLength={2000} className="form-textarea" placeholder="Briefly describe the incident." required />
                           <small className="field-hint">Up to 2,000 characters.</small>
@@ -225,7 +264,7 @@ export default function Home() {
                             <span className="upload-copy"><b>{fileName || "Drop your estimate here"}</b><small>or choose a PDF or TXT file · up to 5 MB</small></span>
                             <Input id="estimate" name="estimate" type="file" accept=".txt,.pdf" className="file-input" onChange={(event) => setFileName(event.target.files?.[0]?.name ?? "")} />
                           </label>
-                          <small className="field-hint">Text or searchable PDF with one total in EUR and one date (YYYY-MM-DD).</small>
+                          <small className="field-hint">Text, searchable PDF, or scanned PDF with one total in EUR and one date (YYYY-MM-DD).</small>
                         </div>
                         <div className="field wide">
                           <Label htmlFor="photo">Damage photo <span className="muted">(optional)</span></Label>

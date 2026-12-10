@@ -40,17 +40,32 @@ def _connect() -> sqlite3.Connection:
             note TEXT,
             updated_at TEXT NOT NULL
         );
+        CREATE TABLE IF NOT EXISTS sources (
+            claim_id TEXT NOT NULL REFERENCES runs(claim_id),
+            kind TEXT NOT NULL,
+            filename TEXT NOT NULL,
+            content BLOB NOT NULL,
+            PRIMARY KEY (claim_id, kind)
+        );
     """)
     return connection
 
 
-def save_run(claim_id: str, trace: WorkflowTrace, result: dict | None = None) -> None:
+def save_run(
+    claim_id: str, trace: WorkflowTrace, result: dict | None = None,
+    *, sources: dict[str, tuple[str, bytes]] | None = None,
+) -> None:
     with closing(_connect()) as connection, connection:
         connection.execute(
             "INSERT OR REPLACE INTO runs (claim_id, run_id, state, result_json, trace_json, created_at) VALUES (?, ?, ?, ?, ?, ?)",
             (claim_id, trace.run_id, trace.state, json.dumps(result) if result else None,
              trace.model_dump_json(), _now()),
         )
+        for kind, (filename, content) in (sources or {}).items():
+            connection.execute(
+                "INSERT OR REPLACE INTO sources (claim_id, kind, filename, content) VALUES (?, ?, ?, ?)",
+                (claim_id, kind, filename, content),
+            )
         if trace.state == "needs_human_review":
             connection.execute(
                 "INSERT OR IGNORE INTO reviews (claim_id, status, updated_at) VALUES (?, 'pending', ?)",
@@ -71,6 +86,14 @@ def get_run(claim_id: str) -> dict | None:
         "result": json.loads(row["result_json"]) if row["result_json"] else None,
         "workflow": json.loads(row["trace_json"]), "created_at": row["created_at"],
     }
+
+
+def get_source(claim_id: str, kind: str) -> tuple[str, bytes] | None:
+    with closing(_connect()) as connection:
+        row = connection.execute(
+            "SELECT filename, content FROM sources WHERE claim_id = ? AND kind = ?", (claim_id, kind),
+        ).fetchone()
+    return (row["filename"], row["content"]) if row else None
 
 
 def list_reviews() -> list[dict]:

@@ -15,10 +15,17 @@ from .policies import Clause, Policy
 MAX_ESTIMATE_BYTES = 5 * 1024 * 1024
 
 
+VehiclePart = Literal[
+    "front_left_fender", "front_right_fender", "front_left_door", "front_right_door",
+    "rear_left_door", "rear_right_door", "front_bumper", "rear_bumper", "windshield",
+]
+
+
 class Incident(BaseModel):
     date: date
     type: Literal["collision", "mechanical_failure"]
     description: str = Field(min_length=1, max_length=2000)
+    reported_part: VehiclePart | None = None
 
 
 class Claim(BaseModel):
@@ -206,11 +213,15 @@ def read_estimate(content: bytes, filename: str) -> Estimate:
 
 
 def extract_evidence(claim: Claim, attachment: tuple[str, bytes] | None) -> ExtractedEvidence:
+    incident = claim.incident
+    incident_attributes = {"type": incident.type, "date": incident.date.isoformat()}
+    if incident.reported_part is not None:
+        incident_attributes["reported_part"] = incident.reported_part
     evidence = [
         Evidence(
             evidence_id="ev-form-incident", source_type="form", source_ref="claim#/incident",
             claim=f"Reported {claim.incident.type} on {claim.incident.date}: {claim.incident.description}",
-            confidence=1, attributes={"type": claim.incident.type, "date": claim.incident.date.isoformat()},
+            confidence=1, attributes=incident_attributes,
         ),
         Evidence(
             evidence_id="ev-form-amount", source_type="form", source_ref="claim#/estimated_amount_eur",

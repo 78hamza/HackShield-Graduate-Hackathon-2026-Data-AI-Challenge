@@ -173,3 +173,32 @@ Une implementation locale est acceptable. Les services suivants sont facultatifs
 ## Licence des donnees
 
 Chaque equipe doit verifier la licence des jeux de donnees externes utilises et l'indiquer dans sa presentation. Le dossier `data/sample-claim` est synthetique et fourni uniquement pour la demonstration.
+
+## Advanced demo and reviewer workflow
+
+1. Start FastAPI and Next.js. Configure `REVIEW_API_KEY` on the FastAPI server (at least 16 characters). Keep it out of committed files and client build variables. The local reviewer page asks for it at runtime.
+2. Select **Run multimodal case** on claim intake. The synthetic form reports the front bumper. The image-only PDF estimate lists the rear bumper. The accompanying photograph is a real example of front bumper damage. This is a composite demo, not a real insurance claim.
+3. Enable the OCR extra and ensure Tesseract with English data is installed. With OCR available, the case should surface the form/estimate disagreement and refer the reviewer to the cited lines. Without OCR, it should surface the extraction issue and still go to review. Open the photo to inspect it visually. YOLO results appear only if inference succeeds. A generic damage label does not establish which part was damaged.
+4. Open **Review queue**, enter the review key, and select the case. Inspect the conflicting evidence and originals. Record an outcome and reason. Requesting more evidence records a resolved review task for this prototype. It does not send a message or start a new claim. The original automated decision remains available.
+5. Open **Evaluation** for the separate synthetic cases and timings.
+
+Escalated uploads within the existing size limits are stored in the local SQLite database with the decision and review task. Use synthetic claims with this prototype. Older saved reviews can lack original attachments. The protected `GET /api/claims/{claim_id}/sources/{kind}` route accepts `estimate` or `photo`, returns a private download, and returns 404 for missing originals. `POST /api/claims` accepts an optional structured `reported_part` alongside the existing multipart fields.
+
+Photo credit: [Broken car front bumper](https://commons.wikimedia.org/wiki/File:Broken_car_front_bumper.jpg) by Santeri Viinamäki, [CC BY-SA 4.0](https://creativecommons.org/licenses/by-sa/4.0/). The bundled crop is distributed under the same license.
+
+### Reproduce the evaluation
+
+Run `python -m scripts.evaluate_scorecard` with the dev dependencies. It reads `data/evaluation/cases.json`, exercises the real ASGI API with temporary SQLite storage, and publishes `web/data/evaluation.json`. The cases are separate from the four development fixtures. They are synthetic and share the synthetic policy corpus. Citation support is checked against case-specific evidence expectations, not independently reviewed prose. Latency covers local API handling, processing, and persistence. It excludes browser and network overhead. The model outage cases use a simulated OCR failure, missing vision weights, and an unreachable policy model. The output records a false fraud referral on a tax correction, where the amount discrepancy alone currently triggers fraud review.
+
+### Validate photo part localization on the vision machine
+
+Run `python -m scripts.evaluate_vision_parts /path/to/manifest.json` with `YOLO_WEIGHTS` and, for a generic damage detector, `YOLO_PART_WEIGHTS`. Use unseen, annotated photos with a mix of locations and undamaged controls. Each box describes the **damaged region**, using normalized coordinates in the EXIF-corrected image. Example manifest shape (illustrative coordinates):
+
+```json
+[
+  {"photo":"front-impact.jpg","annotations":[{"part":"front_bumper","box_xyxy":[0.2,0.5,0.7,0.8]}]},
+  {"photo":"undamaged.jpg","annotations":[]}
+]
+```
+
+The report gives per-photo counts, precision and recall for matching parts and boxes (IoU ≥ 0.5), and the number of detections that lacked a part. Capture the model versions and keep these images separate from detector training and threshold tuning.

@@ -21,7 +21,7 @@ def assemble_evidence(
         ["mechanical failure"] if incident["type"] == "mechanical_failure"
         else ["collision damage", "deductible"]
     )
-    if extracted.issues or any(finding.code == "photo_estimate_part_mismatch" for finding in consistency.findings):
+    if consistency.findings:
         queries.append("evidence requirement")
     if fraud.signals:
         queries.append("fraud review")

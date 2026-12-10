@@ -283,3 +283,30 @@ h1 { margin: 0; color: var(--ink); font-family: var(--font-display); font-size: 
 @media (prefers-reduced-motion: reduce) {
   *, *::before, *::after { scroll-behavior: auto !important; transition-duration: .01ms !important; }
 }
+
+.multimodal-demo { display: grid; justify-items: start; gap: 10px; padding-bottom: 18px; margin-bottom: 18px; border-bottom: 1px solid var(--line); }
+.multimodal-demo p, .multimodal-demo h2 { margin: 0; }
+.review-page { width: min(1100px, 100%); margin-inline: auto; padding: clamp(16px, 4vw, 44px); }
+.review-nav, .review-key { display: flex; align-items: end; flex-wrap: wrap; gap: 12px; margin: 0 0 18px; }
+.review-key { margin-top: 18px; }
+.review-key label, .review-resolution label { display: grid; gap: 6px; }
+.review-key input, .review-resolution :is(input, select, textarea) { border: 1px solid var(--line); border-radius: 6px; padding: 8px; color: inherit; background: var(--surface); }
+.review-layout { display: grid; grid-template-columns: minmax(180px, 1fr) minmax(0, 3fr); gap: 28px; }
+.review-task { display: grid; text-align: left; width: 100%; padding: 10px; margin-bottom: 6px; border: 1px solid var(--line); border-radius: 6px; cursor: pointer; }
+.review-task[aria-pressed="true"] { border-color: var(--primary); }
+.review-block { margin-block: 18px; padding-block: 14px; border-top: 1px solid var(--line); }
+.review-block summary { cursor: pointer; }
+.review-block h2, .review-page h2 { font-weight: 600; }
+.review-block p { margin-block: 6px; }
+.review-grid { display: grid; grid-template-columns: repeat(auto-fit, minmax(min(100%, 220px), 1fr)); gap: 12px; }
+.review-source { padding: 12px; border: 1px solid var(--line); border-radius: 6px; }
+.review-source small, .review-source code { display: block; }
+.review-page code, .review-source { overflow-wrap: anywhere; }
+.review-finding + .review-finding { margin-top: 18px; }
+.review-timings li { display: grid; grid-template-columns: 1fr 1fr auto; gap: 8px; padding-block: 4px; }
+.review-resolution { display: grid; gap: 10px; max-width: 560px; }
+.review-resolution button { justify-self: start; }
+.evaluation-table { overflow: auto; }
+.evaluation-table table { width: 100%; border-collapse: collapse; font-size: 14px; }
+.evaluation-table :is(th, td) { padding: 8px 10px; border-bottom: 1px solid var(--line); text-align: left; }
+@media (max-width: 700px) { .review-layout { grid-template-columns: 1fr; } }

@@ -36,6 +36,14 @@ def assess(extracted: ExtractedEvidence) -> tuple[FraudRisk, Consistency]:
             ))
             score += 0.45
 
+        reported_part = incident.get("reported_part")
+        if reported_part and estimate.repair_parts and reported_part not in estimate.repair_parts:
+            findings.append(ConsistencyFinding(
+                code="form_estimate_part_mismatch",
+                message="The claim form and repair estimate list different vehicle parts. Confirm which part was damaged in this incident and ask for a corrected estimate if needed.",
+                evidence_ids=["ev-form-incident", "ev-estimate"],
+            ))
+
         photo_evidence = by_id.get("ev-photo-observation")
         if photo_evidence is not None and estimate.repair_parts:
             detections = photo_evidence.attributes.get("detections", [])

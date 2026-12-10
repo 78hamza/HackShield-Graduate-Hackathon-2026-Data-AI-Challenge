@@ -6,6 +6,7 @@ import { Button } from "@/components/ui/button";
 import { Card } from "@/components/ui/card";
 import { Skeleton } from "@/components/ui/skeleton";
 import type { ClaimResultData, Evidence } from "@/lib/claim-api";
+import { ReviewEvidence, SpecialistTimings } from "./review-evidence";
 import { PhotoEvidence } from "./photo-evidence";
 
 const verdictLabels = {
@@ -93,6 +94,8 @@ export function ClaimResult({ result, photoFile, onNewReview }: { result: ClaimR
         </p>
       )}
 
+      {decision.route !== "automatic" && <p><a href={`/reviews?claim=${encodeURIComponent(store.claim_id)}`}>Open reviewer workspace</a></p>}
+      <ReviewEvidence result={result} />
       <section className="evidence-section" id="used-evidence">
         <div className="evidence-heading">
           <h2>Evidence</h2>
@@ -117,6 +120,8 @@ export function ClaimResult({ result, photoFile, onNewReview }: { result: ClaimR
       </section>
 
       <PhotoEvidence analysis={result.photo_analysis} file={photoFile} />
+
+      {result.workflow && <SpecialistTimings workflow={result.workflow} />}
 
       <details className="technical-details">
         <summary><ChevronRight aria-hidden="true" /><span>Technical details</span></summary>
