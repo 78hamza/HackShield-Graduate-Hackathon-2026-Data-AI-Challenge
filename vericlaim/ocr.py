@@ -61,7 +61,7 @@ def ocr_pdf_pages(content: bytes) -> list[str]:
                         if image.width * image.height > MAX_OCR_PIXELS:
                             raise OCRLowQualityError("The scanned PDF page is too large for OCR.")
                         pages.append(pytesseract.image_to_string(
-                            image, lang=os.getenv("OCR_LANG", "eng"), timeout=10,
+                            image, lang=os.getenv("OCR_LANG") or "eng", timeout=10,
                         ))
                     finally:
                         image.close()

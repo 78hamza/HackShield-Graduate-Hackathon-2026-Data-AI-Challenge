@@ -4,7 +4,7 @@ VeriClaim accepts a vehicle claim, records the evidence behind its decision, and
 
 ## Start the backend
 
-Run `make setup EXTRAS="ocr vision"` on the vision machine and install Tesseract with English language data for the bundled scan. Set these values in a local `.env`:
+Run `make setup EXTRAS=vision` on the vision machine. Setup installs Tesseract and its English language data when needed. Set these values in a local `.env`:
 
 ```dotenv
 YOLO_WEIGHTS=models/damage_best.pt

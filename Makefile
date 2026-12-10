@@ -6,7 +6,8 @@ API_PORT ?= 9000
 WEB_PORT ?= 3000
 API_BASE_URL ?= http://127.0.0.1:$(API_PORT)
 ENV_FILE ?= .env
-EXTRAS ?=
+EXTRAS ?= ocr
+SETUP_EXTRAS = $(sort $(EXTRAS) $(if $(filter vision,$(EXTRAS)),ocr))
 
 UV_RUN = $(UV) run --no-sync $(if $(wildcard $(ENV_FILE)),--env-file "$(ENV_FILE)")
 
@@ -14,8 +15,9 @@ UV_RUN = $(UV) run --no-sync $(if $(wildcard $(ENV_FILE)),--env-file "$(ENV_FILE
 
 help:
 	@printf '%s\n' \
-	  'make setup                           Install Python and frontend dependencies' \
-	  'make setup EXTRAS="ocr vision"       Include optional OCR and YOLO dependencies' \
+	  'make setup                           Install backend, frontend, and OCR dependencies' \
+	  'make setup EXTRAS=vision             Include YOLO dependencies' \
+	  'make setup EXTRAS=                   Install base dependencies only' \
 	  'make backend                         Run FastAPI on port $(API_PORT)' \
 	  'make frontend                        Run Next.js on port $(WEB_PORT)' \
 	  'make build                           Build Next.js for production' \
@@ -25,7 +27,10 @@ help:
 	  'make evaluate-vision MANIFEST=path    Benchmark part localization on the vision machine'
 
 setup:
-	$(UV) sync $(foreach extra,$(EXTRAS),--extra $(extra))
+	$(UV) sync $(foreach extra,$(SETUP_EXTRAS),--extra $(extra))
+ifneq ($(filter ocr,$(SETUP_EXTRAS)),)
+	$(UV_RUN) python -m scripts.setup_ocr
+endif
 	$(NPM) --prefix web ci
 
 backend:

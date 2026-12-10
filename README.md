@@ -4,6 +4,25 @@ VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le sy
 
 Ce depot est le kit de depart des equipes. Il contient le sujet, le perimetre recommande, les contrats d'echange, un dossier de demonstration et la grille d'evaluation.
 
+## Installation rapide
+
+Depuis la racine du depot, avec `uv`, Node.js et npm installes :
+
+```bash
+make setup
+make backend
+```
+
+Lancer `make frontend` dans un second terminal. `make setup` installe aussi
+Tesseract et les donnees anglaises si necessaire sur Debian/Ubuntu (y compris
+WSL), Fedora, et macOS avec Homebrew. Sous Linux, le gestionnaire de paquets
+peut demander le mot de passe sudo. Une installation OCR deja fonctionnelle
+est reutilisee. `make setup EXTRAS=` prepare seulement les dependances de base.
+
+Sur la machine de vision, utiliser `make setup EXTRAS=vision` et renseigner
+les chemins des poids dans `.env`. Le mode vision inclut OCR. Pour verifier
+le devis scanne, executer `make check-ocr`.
+
 ## Demo locale : du dossier a la decision
 
 ```bash
@@ -182,7 +201,7 @@ Chaque equipe doit verifier la licence des jeux de donnees externes utilises et 
 
 1. Start FastAPI and Next.js. Configure `REVIEW_API_KEY` on the FastAPI server (at least 16 characters). Keep it out of committed files and client build variables. The local reviewer page asks for it at runtime.
 2. Select **Run multimodal case** on claim intake. The synthetic form reports the front bumper. The image-only PDF estimate lists the rear bumper. The accompanying photograph is a real example of front bumper damage. This is a composite demo, not a real insurance claim.
-3. Enable the OCR extra and ensure Tesseract with English data is installed. With OCR available, the case should surface the form/estimate disagreement and refer the reviewer to the cited lines. Without OCR, it should surface the extraction issue and still go to review. Open the photo to inspect it visually. YOLO results appear only if inference succeeds. A generic damage label does not establish which part was damaged.
+3. Run `make setup` to install OCR dependencies, or `make setup EXTRAS=vision` to include YOLO. With OCR available, the case should surface the form/estimate disagreement and refer the reviewer to the cited lines. Without OCR, it should surface the extraction issue and still go to review. Open the photo to inspect it visually. YOLO results appear only if inference succeeds. A generic damage label does not establish which part was damaged.
 4. Open **Review queue**, enter the review key, and select the case. Inspect the conflicting evidence and originals. Record an outcome and reason. Requesting more evidence records a resolved review task for this prototype. It does not send a message or start a new claim. The original automated decision remains available.
 5. Open **Evaluation** for the separate synthetic cases and timings.
 
