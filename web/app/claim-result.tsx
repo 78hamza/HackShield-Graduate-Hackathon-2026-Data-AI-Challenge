@@ -374,6 +374,16 @@ export function ClaimResult({
           New review
         </button>
       </footer>
+      {/* Raw JSON output */}
+      <details className="border-t border-vc-line pt-5">
+        <summary className="cursor-pointer text-sm font-medium text-vc-text2 transition-colors hover:text-vc-ink">
+          Raw JSON response
+        </summary>
+
+        <pre className="mt-4 max-h-[520px] overflow-auto border border-vc-line bg-vc-field p-4 font-vc-mono text-xs leading-6 text-vc-text2">
+          {JSON.stringify(result, null, 2)}
+        </pre>
+      </details>
     </div>
   );
 }
