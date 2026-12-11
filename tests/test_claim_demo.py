@@ -68,6 +68,7 @@ def test_arbiter_uses_only_the_validated_snapshot(monkeypatch):
 def test_model_interpretation_validates_quotes_without_overriding_decision(
     evidence_id, quote, status, monkeypatch,
 ):
+    monkeypatch.setenv("LLM_PROVIDER", "openai")
     monkeypatch.setenv("LLM_MODEL", "test-model")
 
     def respond(request, timeout):
@@ -88,3 +89,34 @@ def test_model_interpretation_validates_quotes_without_overriding_decision(
     result = response.json()
     assert result["policy_support"]["status"] == status
     assert result["decision"]["eligible_amount_eur"] == "1550"
+
+
+@pytest.mark.parametrize(("ids", "reason", "expected"), [
+    (["ev-policy-c-01", "ev-policy-a-01"], "stop", "generated"),
+    (["ev-policy-c-01"], "stop", "rejected"),
+    (["made-up", "ev-policy-a-01"], "stop", "rejected"),
+    (["ev-policy-a-01"], "length", "rejected"),
+])
+def test_local_ollama_interpretation(monkeypatch, ids, reason, expected):
+    monkeypatch.setenv("LLM_MODEL", "qwen3:0.6b")
+    monkeypatch.setenv("LLM_BASE_URL", "http://127.0.0.1:11434/v1")
+    monkeypatch.delenv("LLM_PROVIDER", raising=False)
+
+    def respond(request, timeout):
+        assert request.full_url == "http://127.0.0.1:11434/api/chat"
+        payload = json.loads(request.data)
+        assert payload["think"] is False and payload["stream"] is False
+        offered = payload["format"]["properties"]["evidence_ids"]["items"]["enum"]
+        assert "ev-policy-a-01" in offered and "made-up" not in offered
+        assert timeout == 120
+        content = json.dumps({"interpretation": "The new deductible applies.", "evidence_ids": ids})
+        return StringIO(json.dumps({"done_reason": reason, "message": {"content": content}}))
+
+    monkeypatch.setattr("vericlaim.rag.urlopen", respond)
+    result = client.get("/api/demo/CLM-POLICY-AFTER").json()
+    support = result["policy_support"]
+    assert support["status"] == expected
+    assert result["decision"]["eligible_amount_eur"] == "1150"
+    if expected == "generated":
+        evidence = {item["evidence_id"]: item["claim"] for item in result["evidence_store"]["evidences"]}
+        assert support["quotes"] == [{"evidence_id": key, "quote": evidence[key]} for key in ids]

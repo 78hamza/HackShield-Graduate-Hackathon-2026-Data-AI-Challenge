@@ -122,21 +122,22 @@ Le modèle reçoit les faits structurés, les incohérences et les clauses retro
 2. Pour un serveur Ollama local déjà démarré, exécuter `ollama list`. Copier le nom exact d’un modèle de dialogue installé dans le fichier local `.env` à la racine. Remplacer la valeur illustrative ci-dessous.
 
 ```dotenv
-LLM_MODEL=nom-exact-du-modele
+LLM_PROVIDER=ollama
+LLM_MODEL=qwen3:0.6b
 LLM_BASE_URL=http://127.0.0.1:11434/v1
 ```
 
-3. Si nécessaire, charger le modèle avec `ollama run nom-exact-du-modele`, puis quitter la session avec `/bye`. Redémarrer le backend avec `make backend` et rouvrir le même lien. Le montant doit rester de 1 550 €.
+3. Si nécessaire, charger le modèle avec `ollama run qwen3:0.6b`, puis quitter la session avec `/bye`. Redémarrer le backend avec `make backend` et rouvrir le même lien. Le montant doit rester de 1 550 €.
 4. Chercher `policy_support` dans le JSON. Seul `generated` confirme qu’une explication a été acceptée. Lire `interpretation` et comparer chaque élément de `quotes` à la preuve correspondante.
 
 | Statut | Signification |
 |---|---|
 | `disabled` | Modèle absent ou variable vide. Vérifier le chargement de .env. |
-| `unavailable` | Vérifier le serveur, le nom du modèle, la réponse HTTP et le délai de 10 secondes. |
+| `unavailable` | Vérifier le serveur, le nom du modèle, la réponse HTTP et le délai de 120 secondes. |
 | `rejected` | Format, interprétation ou citations invalides, ou avenant applicable non cité. |
 | `generated` | Structure et extraits validés. Vérifier le sens de l’explication manuellement. |
 
-Le backend ajoute `/chat/completions` à l’URL de base compatible OpenAI. Définir `LLM_API_KEY` uniquement si le serveur exige un jeton. Ne jamais publier la clé.
+Avec Ollama, le backend appelle `/api/chat` en imposant un schéma JSON. Le modèle explique le dossier et sélectionne des clauses. Le backend récupère leurs textes exacts dans les preuves. Dans **Submit a claim → Run a sample → Run sample review**, le résultat affiche **Policy interpretation** et les citations. Relancer aussi `make frontend` pour appliquer le délai du proxy (150 secondes). Pour un autre serveur compatible OpenAI, choisir `LLM_PROVIDER=openai` et une URL de base avec `/v1`. Définir `LLM_API_KEY` uniquement si le serveur exige un jeton. Ne jamais publier la clé.
 Pour tester les contrôles sans appel réel, lancer `uv run --no-sync python -m pytest -q tests/test_claim_demo.py`.
 
 Pour verifier le parcours : `uv run python -m pytest -q`.

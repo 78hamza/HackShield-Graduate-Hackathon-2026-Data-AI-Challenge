@@ -282,8 +282,8 @@ export function ClaimResult({
       {/* Policy review */}
       <section aria-label="Policy review">
         <ReviewEvidence result={result} />
-        {support.status === "generated" && (
-          <details className="border-t border-vc-line pt-4">
+        {support.status === "generated" ? (
+          <details open className="border-t border-vc-line pt-4">
             <summary className="cursor-pointer text-sm font-medium">Policy interpretation</summary>
             <p className="mt-3 text-sm text-vc-text2">{support.interpretation}</p>
             <ul className="mt-2 space-y-2">
@@ -294,6 +294,16 @@ export function ClaimResult({
               ))}
             </ul>
           </details>
+        ) : (
+          <div className="border-t border-vc-line pt-4 text-sm">
+            <h3 className="font-medium">Policy interpretation</h3>
+            <p className="mt-2 text-vc-text2">
+              {support.status === "disabled" ? "Policy model is disabled."
+                : support.status === "rejected" ? "The model response failed validation."
+                : "The policy model could not be reached or timed out."}
+              {" "}The decision uses the cited policy rules.
+            </p>
+          </div>
         )}
       </section>
 

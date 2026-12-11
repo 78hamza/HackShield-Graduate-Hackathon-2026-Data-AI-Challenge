@@ -1,6 +1,7 @@
 import type { NextConfig } from "next";
 
 const nextConfig: NextConfig = {
+  experimental: { proxyTimeout: 150_000 },
   turbopack: {
     rules: {
       "*.css": {
