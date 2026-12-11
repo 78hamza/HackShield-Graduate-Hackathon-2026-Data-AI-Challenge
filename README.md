@@ -11,8 +11,28 @@ VeriClaim est un prototype de tri et d'arbitrage de sinistres d'assurance. Le sy
 | Ahrabare Zakariae | ahrabare122@gmail.com  | Zakka01 |
 
 
-Pour tester la version complète depuis la racine, installer uv, Node.js et npm.
-Créer un fichier local `.env` avec les deux chemins ci-dessous et ajouter
+## Premier lancement sur une nouvelle machine
+
+Depuis la racine du projet, prévoir GNU Make, uv (Python 3.11 ou supérieur), Node.js 22 LTS et npm. Le premier téléchargement des dépendances et des modèles nécessite Internet.
+
+### Activer les explications de clauses avec Ollama (facultatif)
+
+1. Installer [Ollama](https://ollama.com/download) sur la machine du backend. Vérifier si le service répond déjà avec `curl -fsS http://127.0.0.1:11434/api/version`.
+2. Si la connexion est refusée, ouvrir un terminal, lancer `ollama serve` et laisser ce terminal ouvert. Si une version JSON s’affiche, utiliser le service existant.
+3. Dans un autre terminal, exécuter `ollama pull qwen3:0.6b` une fois. Vérifier le modèle avec `ollama list`.
+4. Depuis la racine, exécuter `cp -n .env.example .env` pour conserver toute configuration existante. Dans ce fichier local, renseigner les valeurs suivantes avant de démarrer le backend.
+
+```dotenv
+LLM_PROVIDER=ollama
+LLM_MODEL=qwen3:0.6b
+LLM_BASE_URL=http://127.0.0.1:11434/v1
+```
+
+Pour la démo sans modèle de langage, laisser `LLM_MODEL` vide. Pour tester uniquement les explications, `make setup` suffit. Pour la démo complète avec analyse photo, suivre les étapes ci-dessous.
+
+### Lancer le prototype complet
+
+Dans le fichier local `.env`, renseigner les deux chemins ci-dessous et ajouter
 `REVIEW_API_KEY` avec une valeur aléatoire privée de 16 caractères minimum pour la revue.
 Ne jamais publier ce fichier ni la base SQLite.
 
@@ -27,6 +47,8 @@ YOLO_PART_WEIGHTS=models/car_parts.pt
    le devis indique l’arrière. Résultat attendu **Needs review**, sans montant automatique.
 4. Vérifier `ev-photo-observation`, `part_status` et les pièces associées aux détections.
    Le conflit formulaire/devis suffit à déclencher la revue même sans vision.
+
+Pour vérifier le RAG après démarrage, ouvrir [CLM-SYN-001](http://127.0.0.1:9000/api/demo/CLM-SYN-001). La valeur `policy_support.status = generated` confirme que le backend a accepté une explication et ses citations. Dans le frontend, ouvrir **Run a sample → CLM-SYN-001 → Run sample review → Policy interpretation**.
 
 ### Vérifier les résultats
 
