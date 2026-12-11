@@ -50,6 +50,10 @@ YOLO_PART_WEIGHTS=models/car_parts.pt
 
 Pour vérifier le RAG après démarrage, ouvrir [CLM-SYN-001](http://127.0.0.1:9000/api/demo/CLM-SYN-001). La valeur `policy_support.status = generated` confirme que le backend a accepté une explication et ses citations. Dans le frontend, ouvrir **Run a sample → CLM-SYN-001 → Run sample review → Policy interpretation**.
 
+### Pilote photo sur les deux modèles YOLO
+
+[Photos, annotations, commandes et résultats](data/vision-pilot/README.md). Sur cinq photos réutilisables, deux des quatre dommages annotés sont localisés à IoU ≥ 0,50. Aucune prédiction ne satisfait le critère de pièce correcte.
+
 ### Vérifier les résultats
 
 Après installation, lancer `uv run --no-sync python -m scripts.evaluate_supplement`.

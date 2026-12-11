@@ -1,0 +1,111 @@
+[
+  {
+    "photo": "photos/bumper-gap.jpg",
+    "damage_class_agnostic": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 1
+    },
+    "detections": []
+  },
+  {
+    "photo": "photos/bumper-scuff.jpg",
+    "damage_class_agnostic": {
+      "tp": 1,
+      "fp": 1,
+      "fn": 0
+    },
+    "detections": [
+      {
+        "label": "scratch",
+        "confidence": 0.5634222626686096,
+        "box_xyxy": [
+          0.0,
+          0.16862858831882477,
+          0.8748902082443237,
+          0.9361690282821655
+        ]
+      },
+      {
+        "label": "crack",
+        "confidence": 0.5233722925186157,
+        "box_xyxy": [
+          0.002202796982601285,
+          0.05186271294951439,
+          0.9639548659324646,
+          0.9460315704345703
+        ]
+      }
+    ]
+  },
+  {
+    "photo": "photos/windshield-shattered.jpg",
+    "damage_class_agnostic": {
+      "tp": 1,
+      "fp": 0,
+      "fn": 0
+    },
+    "detections": [
+      {
+        "label": "shattered_glass",
+        "confidence": 0.9137676358222961,
+        "box_xyxy": [
+          0.00379009242169559,
+          0.16461525857448578,
+          0.9616948962211609,
+          0.9196251630783081
+        ]
+      }
+    ]
+  },
+  {
+    "photo": "photos/windshield-crack.jpg",
+    "damage_class_agnostic": {
+      "tp": 0,
+      "fp": 0,
+      "fn": 1
+    },
+    "detections": [
+      {
+        "label": "scratch",
+        "confidence": 0.3180837035179138,
+        "box_xyxy": [
+          0.0,
+          0.00026607513427734375,
+          0.224613755941391,
+          0.22743527591228485
+        ]
+      },
+      {
+        "label": "dent",
+        "confidence": 0.26284727454185486,
+        "box_xyxy": [
+          0.48981693387031555,
+          0.6529245972633362,
+          0.9978684186935425,
+          0.9946614503860474
+        ]
+      }
+    ]
+  },
+  {
+    "photo": "photos/door-control.jpg",
+    "damage_class_agnostic": {
+      "tp": 0,
+      "fp": 1,
+      "fn": 0
+    },
+    "detections": [
+      {
+        "label": "scratch",
+        "confidence": 0.5962017178535461,
+        "box_xyxy": [
+          0.041570961475372314,
+          0.060507673770189285,
+          0.9844475984573364,
+          0.7634950876235962
+        ]
+      }
+    ]
+  }
+]

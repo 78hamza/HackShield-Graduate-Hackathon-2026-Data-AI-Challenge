@@ -1,0 +1,50 @@
+{
+  "protocol": "Same part label and at least 0.5 IoU, one match per annotation. Confidence >= 0.5.",
+  "precision": null,
+  "recall": 0.0,
+  "false_positive_regions": 0,
+  "missed_regions": 4,
+  "unlocated_detections": 4,
+  "cases": [
+    {
+      "photo": "photos/bumper-gap.jpg",
+      "part_model": "analyzed",
+      "matches": 0,
+      "part_predictions": 0,
+      "unlocated_detections": 0,
+      "expected_regions": 1
+    },
+    {
+      "photo": "photos/bumper-scuff.jpg",
+      "part_model": "analyzed",
+      "matches": 0,
+      "part_predictions": 0,
+      "unlocated_detections": 2,
+      "expected_regions": 1
+    },
+    {
+      "photo": "photos/windshield-shattered.jpg",
+      "part_model": "analyzed",
+      "matches": 0,
+      "part_predictions": 0,
+      "unlocated_detections": 1,
+      "expected_regions": 1
+    },
+    {
+      "photo": "photos/windshield-crack.jpg",
+      "part_model": "analyzed",
+      "matches": 0,
+      "part_predictions": 0,
+      "unlocated_detections": 0,
+      "expected_regions": 1
+    },
+    {
+      "photo": "photos/door-control.jpg",
+      "part_model": "analyzed",
+      "matches": 0,
+      "part_predictions": 0,
+      "unlocated_detections": 1,
+      "expected_regions": 0
+    }
+  ]
+}

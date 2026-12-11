@@ -1,0 +1,7 @@
+[
+  {"photo":"photos/bumper-gap.jpg","annotations":[{"part":"front_bumper","box_xyxy":[0.15,0.405,0.395,0.475]}]},
+  {"photo":"photos/bumper-scuff.jpg","annotations":[{"part":"front_bumper","box_xyxy":[0.0,0.14,0.928,0.912]}]},
+  {"photo":"photos/windshield-shattered.jpg","annotations":[{"part":"windshield","box_xyxy":[0.02,0.17,0.985,0.95]}]},
+  {"photo":"photos/windshield-crack.jpg","annotations":[{"part":"windshield","box_xyxy":[0.0,0.0,0.855,0.93]}]},
+  {"photo":"photos/door-control.jpg","annotations":[]}
+]

@@ -74,7 +74,7 @@ Le navigateur affiche « Needs review » pour la démonstration combinant formul
 Les fiches indiquées ne permettent pas de confirmer les droits de redistribution des fichiers locaux. Vérifier la provenance et les autorisations avant redistribution.
 
 ### Limites et perspectives
-Les scans difficiles et les pièces partiellement visibles peuvent produire des erreurs. L’essai réel valide le raccordement des modèles. Il ne mesure ni les dommages manqués ni les fausses localisations. Prévoir des photos inédites annotées, y compris des véhicules intacts, puis mesurer précision et rappel à IoU ≥ 0,5 avec scripts.evaluate_vision_parts. Ajouter des cas de taxes, calibrer les alertes et tester la charge simultanée. Les pièces escaladées restent en SQLite. Réserver cette démonstration aux données de test.
+Les scans difficiles et les pièces partiellement visibles peuvent produire des erreurs. L’essai réel valide le raccordement des modèles. Il ne mesure ni les dommages manqués ni les fausses localisations. Le pilote photo complémentaire en fin de rapport mesure ces deux limites sur cinq images. Ajouter des cas de taxes, calibrer les alertes et tester la charge simultanée. Les pièces escaladées restent en SQLite. Réserver cette démonstration aux données de test.
 
 ## Annexe • résultats par scénario
 
@@ -139,3 +139,14 @@ Les [attendus NR-01 à NR-06](results/challenge-cases.json) ont été fixés ava
 [Résultats](results/challenge-results.json) : 6/6 décisions, 6/6 orientations et 2/2 montants vérifiés.
 Les cas couvrent le premier jour de garantie, la franchise modifiée exactement atteinte, le devis absent, le devis antérieur d’un jour, le lendemain de l’expiration et un conflit de pièces.
 Ce lot synthétique interne a été conçu en connaissant les règles. Il reste distinct des 17 cas et ne remplace pas un jeu externe indépendant.
+
+## Pilote visuel sur cinq photos • 11 décembre
+
+Le [lot public attribué et annoté](data/vision-pilot/README.md) comprend deux pare-chocs endommagés, deux pare-brise endommagés et une porte témoin sans dommage visible. Les rectangles ont été fixés avant inférence. Les deux poids ont tourné sur CPU avec les paramètres existants. Le protocole exige confiance ≥ 0,50, IoU ≥ 0,50 et une correspondance unique par annotation.
+
+| Critère | Vrais positifs | Faux positifs | Faux négatifs | Précision | Rappel |
+|---|---:|---:|---:|---:|---:|
+| Boîte de dommage, type ignoré | 2 | 2 | 2 | 50 % | 50 % |
+| Boîte et pièce correcte | 0 | 0 | 4 | Indéfinie (0 prédiction localisée) | 0 % |
+
+Le modèle repère le pare-brise brisé à 0,91, mais ne lui associe aucune pièce admissible. La porte témoin reçoit une fausse alerte de rayure à 0,60. Le faible effectif et le cadrage rapproché limitent la généralisation. Le recouvrement avec les données d’entraînement est inconnu. Les résultats bruts et les deux commandes figurent dans le dossier du pilote.
